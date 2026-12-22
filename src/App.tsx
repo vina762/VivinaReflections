@@ -20,7 +20,7 @@ import { AdminDashboardPage } from './pages/AdminDashboardPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { applyPageSeo } from './utils/seo';
 import { downloadFreeJournal } from './utils/downloadJournal';
-import { previewTone } from './utils/ambientAudio';
+import type { PlaybackSpeed } from './utils/audio';
 import { safeHttpsUrl } from './utils/url';
 
 const PATH_TO_PAGE: Record<string, PageId> = {
@@ -144,12 +144,16 @@ export default function App() {
     void refreshPublicContent();
   }, [refreshPublicContent]);
 
-  // Audio player state (supports real HTTPS HTML5 <audio> OR gentle ambient fallback preview)
+  // Real HTML5 <audio> playback state — zero simulated tones or placeholder timers
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [activeEpisode, setActiveEpisode] = useState<AudioEpisode | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [isBuffering, setIsBuffering] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
+  const [volume, setVolume] = useState(0.9);
+  const [playbackRate, setPlaybackRate] = useState<PlaybackSpeed>(1);
   const [elapsed, setElapsed] = useState(0);
+  const [buffered, setBuffered] = useState(0);
   const [duration, setDuration] = useState(0);
   const [audioError, setAudioError] = useState<string | null>(null);
 
@@ -195,34 +199,19 @@ export default function App() {
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
-  // Playback timer only when using ambient preview fallback (real audio uses onTimeUpdate)
-  useEffect(() => {
-    if (!activeEpisode || !isPlaying || realAudioUrl) return;
-    const timer = window.setInterval(() => {
-      setElapsed((prev) => {
-        if (prev + 1 >= activeEpisode.durationSeconds) {
-          previewTone.stop();
-          setIsPlaying(false);
-          return 0;
-        }
-        return prev + 1;
-      });
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [activeEpisode, isPlaying, realAudioUrl]);
-
-  // Sync HTML5 <audio> muted state
+  // Sync HTML5 <audio> mute, volume, and playback speed
   useEffect(() => {
     if (audioRef.current) {
       audioRef.current.muted = isMuted;
+      audioRef.current.volume = volume;
     }
-  }, [isMuted]);
+  }, [isMuted, volume]);
 
   useEffect(() => {
-    return () => {
-      previewTone.stop();
-    };
-  }, []);
+    if (audioRef.current) {
+      audioRef.current.playbackRate = playbackRate;
+    }
+  }, [playbackRate]);
 
   const handleNavigate = useCallback(
     (page: PageId, options?: NavigateOptions) => {
@@ -255,133 +244,232 @@ export default function App() {
     window.setTimeout(() => setJournalToast(false), 4000);
   }, []);
 
-  const startPlayback = useCallback((episode: AudioEpisode) => {
-    setAudioError(null);
-    const url = safeHttpsUrl(episode.audioUrl);
-    if (url && audioRef.current) {
-      previewTone.stop();
-      audioRef.current.src = url;
-      audioRef.current.currentTime = 0;
-      audioRef.current.muted = isMuted;
-      audioRef.current
-        .play()
-        .then(() => setIsPlaying(true))
+  const startPlayback = useCallback(
+    (episode: AudioEpisode) => {
+      const url = safeHttpsUrl(episode.audioUrl);
+      if (!url || !audioRef.current) {
+        setIsPlaying(false);
+        setIsBuffering(false);
+        setAudioError('No audio recording has been uploaded for this episode yet.');
+        return;
+      }
+
+      setAudioError(null);
+      setIsBuffering(true);
+      const el = audioRef.current;
+      el.src = url;
+      el.currentTime = 0;
+      el.muted = isMuted;
+      el.volume = volume;
+      el.playbackRate = playbackRate;
+      el.play()
+        .then(() => {
+          setIsPlaying(true);
+          setIsBuffering(false);
+        })
         .catch(() => {
           setIsPlaying(false);
-          setAudioError('Unable to play this audio file. Please check the recording link.');
+          setIsBuffering(false);
+          setAudioError('Unable to play this audio file. Please verify the recording link.');
         });
-    } else {
-      if (audioRef.current) {
-        audioRef.current.pause();
-        audioRef.current.removeAttribute('src');
-      }
-      if (!isMuted) {
-        previewTone.start();
-      }
-      setIsPlaying(true);
-    }
-  }, [isMuted]);
+    },
+    [isMuted, volume, playbackRate]
+  );
 
   const handlePlayEpisode = useCallback(
     (episode: AudioEpisode) => {
-      if (activeEpisode?.id === episode.id) {
-        const url = safeHttpsUrl(episode.audioUrl);
+      const url = safeHttpsUrl(episode.audioUrl);
+      if (!url) {
+        return;
+      }
+      if (activeEpisode?.id === episode.id && audioRef.current) {
         if (isPlaying) {
-          if (url && audioRef.current) audioRef.current.pause();
-          else previewTone.stop();
+          audioRef.current.pause();
           setIsPlaying(false);
         } else {
-          if (url && audioRef.current) {
-            audioRef.current
-              .play()
-              .then(() => setIsPlaying(true))
-              .catch(() => setAudioError('Unable to resume audio playback.'));
-          } else {
-            if (!isMuted) previewTone.start();
-            setIsPlaying(true);
-          }
+          setAudioError(null);
+          audioRef.current
+            .play()
+            .then(() => setIsPlaying(true))
+            .catch(() => setAudioError('Unable to resume audio playback.'));
         }
         return;
       }
       setActiveEpisode(episode);
       setElapsed(0);
-      setDuration(episode.durationSeconds);
+      setBuffered(0);
+      setDuration(0);
       startPlayback(episode);
     },
-    [activeEpisode, isPlaying, isMuted, startPlayback]
+    [activeEpisode, isPlaying, startPlayback]
   );
 
   const handleTogglePlay = useCallback(() => {
-    if (!activeEpisode) return;
+    if (!activeEpisode || !realAudioUrl || !audioRef.current) return;
     if (isPlaying) {
-      if (realAudioUrl && audioRef.current) audioRef.current.pause();
-      else previewTone.stop();
+      audioRef.current.pause();
       setIsPlaying(false);
     } else {
-      if (realAudioUrl && audioRef.current) {
-        audioRef.current
-          .play()
-          .then(() => setIsPlaying(true))
-          .catch(() => setAudioError('Unable to play this audio file.'));
-      } else {
-        if (!isMuted) previewTone.start();
-        setIsPlaying(true);
-      }
+      setAudioError(null);
+      audioRef.current
+        .play()
+        .then(() => setIsPlaying(true))
+        .catch(() => setAudioError('Unable to play this audio file.'));
     }
-  }, [activeEpisode, isPlaying, realAudioUrl, isMuted]);
+  }, [activeEpisode, isPlaying, realAudioUrl]);
 
   const handleToggleMute = useCallback(() => {
-    setIsMuted((prev) => {
-      const next = !prev;
-      if (!realAudioUrl && isPlaying) {
-        if (next) previewTone.stop();
-        else previewTone.start();
-      }
-      return next;
-    });
-  }, [realAudioUrl, isPlaying]);
+    setIsMuted((prev) => !prev);
+  }, []);
+
+  const handleVolumeChange = useCallback((nextVolume: number) => {
+    const clamped = Math.max(0, Math.min(1, nextVolume));
+    setVolume(clamped);
+    if (clamped > 0 && isMuted) setIsMuted(false);
+  }, [isMuted]);
+
+  const handlePlaybackRateChange = useCallback((rate: PlaybackSpeed) => {
+    setPlaybackRate(rate);
+  }, []);
 
   const handleSeek = useCallback(
     (nextSeconds: number) => {
-      setElapsed(nextSeconds);
-      if (realAudioUrl && audioRef.current) {
-        audioRef.current.currentTime = nextSeconds;
-      }
+      if (!audioRef.current || !realAudioUrl) return;
+      const maxTime = Number.isFinite(audioRef.current.duration)
+        ? audioRef.current.duration
+        : duration;
+      const clamped = Math.max(0, maxTime > 0 ? Math.min(nextSeconds, maxTime) : nextSeconds);
+      audioRef.current.currentTime = clamped;
+      setElapsed(clamped);
     },
-    [realAudioUrl]
+    [realAudioUrl, duration]
+  );
+
+  const handleSkip = useCallback(
+    (deltaSeconds: number) => {
+      if (!audioRef.current || !realAudioUrl) return;
+      handleSeek(audioRef.current.currentTime + deltaSeconds);
+    },
+    [realAudioUrl, handleSeek]
   );
 
   const handleCloseAudio = useCallback(() => {
-    previewTone.stop();
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current.removeAttribute('src');
+      audioRef.current.load();
     }
     setIsPlaying(false);
+    setIsBuffering(false);
     setActiveEpisode(null);
     setElapsed(0);
+    setBuffered(0);
     setDuration(0);
     setAudioError(null);
+    if ('mediaSession' in navigator) {
+      navigator.mediaSession.metadata = null;
+    }
   }, []);
+
+  // Media Session API for background / lock-screen / headset audio controls
+  useEffect(() => {
+    if (!('mediaSession' in navigator) || !activeEpisode || !realAudioUrl) return;
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: activeEpisode.title,
+      artist: 'Vivina Reflections',
+      album: activeEpisode.series,
+    });
+    navigator.mediaSession.playbackState = isPlaying ? 'playing' : 'paused';
+
+    const setAction = (
+      action: MediaSessionAction,
+      handler: MediaSessionActionHandler | null
+    ) => {
+      try {
+        navigator.mediaSession.setActionHandler(action, handler);
+      } catch {
+        // Browser does not support this MediaSession action
+      }
+    };
+
+    setAction('play', () => handleTogglePlay());
+    setAction('pause', () => handleTogglePlay());
+    setAction('seekbackward', (details) => handleSkip(-(details.seekOffset || 15)));
+    setAction('seekforward', (details) => handleSkip(details.seekOffset || 15));
+    setAction('seekto', (details) => {
+      if (typeof details.seekTime === 'number') handleSeek(details.seekTime);
+    });
+    setAction('stop', () => handleCloseAudio());
+
+    return () => {
+      setAction('play', null);
+      setAction('pause', null);
+      setAction('seekbackward', null);
+      setAction('seekforward', null);
+      setAction('seekto', null);
+      setAction('stop', null);
+    };
+  }, [activeEpisode, realAudioUrl, isPlaying, handleTogglePlay, handleSkip, handleSeek, handleCloseAudio]);
+
+  useEffect(() => {
+    if (
+      !('mediaSession' in navigator) ||
+      !activeEpisode ||
+      !realAudioUrl ||
+      typeof navigator.mediaSession.setPositionState !== 'function' ||
+      duration <= 0
+    ) {
+      return;
+    }
+    try {
+      navigator.mediaSession.setPositionState({
+        duration,
+        playbackRate,
+        position: Math.min(elapsed, duration),
+      });
+    } catch {
+      // Ignore transient range mismatch while seeking
+    }
+  }, [activeEpisode, realAudioUrl, duration, elapsed, playbackRate]);
 
   return (
     <>
       <audio
         ref={audioRef}
-        preload="none"
+        preload="metadata"
+        onPlay={() => setIsPlaying(true)}
+        onPause={() => setIsPlaying(false)}
+        onWaiting={() => setIsBuffering(true)}
+        onCanPlay={() => setIsBuffering(false)}
+        onPlaying={() => setIsBuffering(false)}
+        onProgress={(e) => {
+          const ranges = e.currentTarget.buffered;
+          if (ranges.length > 0) {
+            setBuffered(ranges.end(ranges.length - 1));
+          }
+        }}
         onTimeUpdate={(e) => setElapsed(e.currentTarget.currentTime)}
         onLoadedMetadata={(e) => {
+          if (Number.isFinite(e.currentTarget.duration)) {
+            setDuration(e.currentTarget.duration);
+          }
+          e.currentTarget.playbackRate = playbackRate;
+        }}
+        onDurationChange={(e) => {
           if (Number.isFinite(e.currentTarget.duration)) {
             setDuration(e.currentTarget.duration);
           }
         }}
         onEnded={() => {
           setIsPlaying(false);
+          setIsBuffering(false);
           setElapsed(0);
         }}
         onError={() => {
+          if (!realAudioUrl) return;
           setIsPlaying(false);
-          setAudioError('Unable to load this audio recording.');
+          setIsBuffering(false);
+          setAudioError('Unable to load this audio recording. Check the audio URL or format.');
         }}
         className="hidden"
       />
@@ -436,14 +524,21 @@ export default function App() {
         {currentPage === 'listen' && (
           <ListenPage
             episodes={siteContent.audioEpisodes}
+            articles={siteContent.articles}
             initialSeries={navOptions.filter}
             activeEpisodeId={activeEpisode?.id}
             isPlaying={isPlaying}
             onPlayEpisode={handlePlayEpisode}
+            onNavigate={handleNavigate}
           />
         )}
         {currentPage === 'watch' && (
-          <WatchPage videos={siteContent.videos} initialSeries={navOptions.filter} />
+          <WatchPage
+            videos={siteContent.videos}
+            articles={siteContent.articles}
+            initialSeries={navOptions.filter}
+            onNavigate={handleNavigate}
+          />
         )}
         {currentPage === 'journey' && (
           <JourneyPage onGetJournal={handleGetJournal} onNavigate={handleNavigate} />
@@ -475,14 +570,21 @@ export default function App() {
         <AudioBar
           episode={activeEpisode}
           isPlaying={isPlaying}
-          isRealAudio={Boolean(realAudioUrl)}
+          isBuffering={isBuffering}
           isMuted={isMuted}
+          volume={volume}
+          playbackRate={playbackRate}
           audioError={audioError}
           elapsed={elapsed}
-          duration={duration || activeEpisode.durationSeconds}
+          buffered={buffered}
+          duration={duration}
           onTogglePlay={handleTogglePlay}
           onToggleMute={handleToggleMute}
+          onVolumeChange={handleVolumeChange}
+          onPlaybackRateChange={handlePlaybackRateChange}
           onSeek={handleSeek}
+          onSkip={handleSkip}
+          onOpenEpisode={() => handleNavigate('listen', { filter: activeEpisode.series })}
           onClose={handleCloseAudio}
         />
       )}

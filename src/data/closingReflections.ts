@@ -373,8 +373,8 @@ export const RESOURCE_CLOSINGS: Record<string, PracticalClosingData> = {
     ],
     nextSteps: [
       {
-        label: 'Play one short outline',
-        detail: 'Choose a single episode under ten minutes and listen without multitasking.',
+        label: 'Start with notes and exercises',
+        detail: 'Open an episode under ten minutes to read its notes and try the companion reflection exercise while recordings are uploaded.',
       },
       {
         label: 'Pause with one line',

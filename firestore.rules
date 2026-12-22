@@ -86,6 +86,12 @@ service cloud.firestore {
         && (val.size() == 0 || (val[0] is string && val[0].size() <= 60));
     }
 
+    function isValidRelatedArticleIds(val) {
+      return val is list
+        && val.size() <= 6
+        && (val.size() == 0 || (val[0] is string && val[0].size() <= 128));
+    }
+
     function isValidBlogCategory(val) {
       return val in [
         'Understanding Yourself',
@@ -180,9 +186,13 @@ service cloud.firestore {
     function isValidAudioEpisode(data) {
       return data.title is string && data.title.size() >= 2 && data.title.size() <= 200
         && isValidAudioSeries(data.series)
+        && (!('category' in data) || data.category == '' || isValidBlogCategory(data.category))
         && data.episodeNumber is string && data.episodeNumber.size() <= 40
         && data.description is string && data.description.size() >= 2 && data.description.size() <= 600
         && data.transcriptSummary is string && data.transcriptSummary.size() <= 2500
+        && (!('transcript' in data) || (data.transcript is string && data.transcript.size() <= 12000))
+        && (!('exercisePrompt' in data) || (data.exercisePrompt is string && data.exercisePrompt.size() <= 600))
+        && (!('relatedArticleIds' in data) || isValidRelatedArticleIds(data.relatedArticleIds))
         && data.durationSeconds is int
           && data.durationSeconds >= 0 && data.durationSeconds <= 14400
         && data.durationLabel is string && data.durationLabel.size() <= 20
@@ -199,7 +209,11 @@ service cloud.firestore {
     function isValidVideoEntry(data) {
       return data.title is string && data.title.size() >= 2 && data.title.size() <= 200
         && isValidVideoSeries(data.series)
+        && (!('category' in data) || data.category == '' || isValidBlogCategory(data.category))
         && data.description is string && data.description.size() >= 2 && data.description.size() <= 600
+        && (!('videoDescription' in data) || (data.videoDescription is string && data.videoDescription.size() <= 2500))
+        && (!('transcript' in data) || (data.transcript is string && data.transcript.size() <= 12000))
+        && (!('relatedArticleIds' in data) || isValidRelatedArticleIds(data.relatedArticleIds))
         && isOptionalYouTubeId(data.youtubeId)
         && data.durationLabel is string && data.durationLabel.size() <= 20
         && isOptionalImageUrl(data.imageUrl)
@@ -367,7 +381,8 @@ service cloud.firestore {
           'isSample', 'status', 'authorUid', 'createdAt', 'updatedAt'
         ])
         && incoming().keys().hasOnly([
-          'title', 'series', 'episodeNumber', 'description', 'transcriptSummary',
+          'title', 'series', 'category', 'episodeNumber', 'description', 'transcriptSummary',
+          'transcript', 'exercisePrompt', 'relatedArticleIds',
           'durationSeconds', 'durationLabel', 'audioUrl', 'featured', 'pathwayIds',
           'isSample', 'status', 'authorUid', 'createdAt', 'updatedAt'
         ])
@@ -382,7 +397,8 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
-          'title', 'series', 'episodeNumber', 'description', 'transcriptSummary',
+          'title', 'series', 'category', 'episodeNumber', 'description', 'transcriptSummary',
+          'transcript', 'exercisePrompt', 'relatedArticleIds',
           'durationSeconds', 'durationLabel', 'audioUrl', 'featured', 'pathwayIds',
           'isSample', 'status', 'updatedAt'
         ]);
@@ -407,7 +423,8 @@ service cloud.firestore {
           'authorUid', 'createdAt', 'updatedAt'
         ])
         && incoming().keys().hasOnly([
-          'title', 'series', 'description', 'youtubeId', 'durationLabel',
+          'title', 'series', 'category', 'description', 'videoDescription',
+          'transcript', 'relatedArticleIds', 'youtubeId', 'durationLabel',
           'imageUrl', 'featured', 'pathwayIds', 'isSample', 'status',
           'authorUid', 'createdAt', 'updatedAt'
         ])
@@ -422,7 +439,8 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
-          'title', 'series', 'description', 'youtubeId', 'durationLabel',
+          'title', 'series', 'category', 'description', 'videoDescription',
+          'transcript', 'relatedArticleIds', 'youtubeId', 'durationLabel',
           'imageUrl', 'featured', 'pathwayIds', 'isSample', 'status', 'updatedAt'
         ]);
 

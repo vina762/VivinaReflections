@@ -139,9 +139,21 @@ function docToAudio(id: string, data: Record<string, unknown>): StoredAudioEpiso
     id,
     title: String(data.title || ''),
     series: data.series as AudioEpisode['series'],
+    category:
+      typeof data.category === 'string' && data.category
+        ? (data.category as AudioEpisode['category'])
+        : undefined,
     episodeNumber: String(data.episodeNumber || ''),
     description: String(data.description || ''),
     transcriptSummary: String(data.transcriptSummary || ''),
+    transcript: typeof data.transcript === 'string' && data.transcript ? data.transcript : undefined,
+    exercisePrompt:
+      typeof data.exercisePrompt === 'string' && data.exercisePrompt
+        ? data.exercisePrompt
+        : undefined,
+    relatedArticleIds: Array.isArray(data.relatedArticleIds)
+      ? data.relatedArticleIds.map(String).slice(0, LIMITS.relatedArticleCount)
+      : [],
     durationSeconds: Number(data.durationSeconds) || 0,
     durationLabel: String(data.durationLabel || '00:00'),
     audioUrl: typeof data.audioUrl === 'string' && data.audioUrl ? data.audioUrl : undefined,
@@ -158,7 +170,19 @@ function docToVideo(id: string, data: Record<string, unknown>): StoredVideoEntry
     id,
     title: String(data.title || ''),
     series: data.series as VideoEntry['series'],
+    category:
+      typeof data.category === 'string' && data.category
+        ? (data.category as VideoEntry['category'])
+        : undefined,
     description: String(data.description || ''),
+    videoDescription:
+      typeof data.videoDescription === 'string' && data.videoDescription
+        ? data.videoDescription
+        : undefined,
+    transcript: typeof data.transcript === 'string' && data.transcript ? data.transcript : undefined,
+    relatedArticleIds: Array.isArray(data.relatedArticleIds)
+      ? data.relatedArticleIds.map(String).slice(0, LIMITS.relatedArticleCount)
+      : [],
     youtubeId: typeof data.youtubeId === 'string' && data.youtubeId ? data.youtubeId : undefined,
     durationLabel: String(data.durationLabel || '00:00'),
     imageUrl: typeof data.imageUrl === 'string' && data.imageUrl ? data.imageUrl : undefined,
@@ -550,9 +574,13 @@ export async function saveAudioEpisode(
   const payload = {
     title: clampString(draft.title, LIMITS.title),
     series: draft.series,
+    category: draft.category || '',
     episodeNumber: clampString(draft.episodeNumber, LIMITS.episodeNumber),
     description: clampString(draft.description, LIMITS.description),
     transcriptSummary: clampString(draft.transcriptSummary, LIMITS.transcriptSummary),
+    transcript: clampString(draft.transcript || '', LIMITS.transcript),
+    exercisePrompt: clampString(draft.exercisePrompt || '', LIMITS.exercisePrompt),
+    relatedArticleIds: (draft.relatedArticleIds || []).slice(0, LIMITS.relatedArticleCount),
     durationSeconds: Math.max(0, Math.min(14400, Math.round(draft.durationSeconds || 0))),
     durationLabel: clampString(draft.durationLabel || '00:00', LIMITS.durationLabel),
     audioUrl: sanitizeHttpsInput(draft.audioUrl || ''),
@@ -595,7 +623,11 @@ export async function saveVideoEntry(
   const payload = {
     title: clampString(draft.title, LIMITS.title),
     series: draft.series,
+    category: draft.category || '',
     description: clampString(draft.description, LIMITS.description),
+    videoDescription: clampString(draft.videoDescription || '', LIMITS.videoDescription),
+    transcript: clampString(draft.transcript || '', LIMITS.transcript),
+    relatedArticleIds: (draft.relatedArticleIds || []).slice(0, LIMITS.relatedArticleCount),
     youtubeId: sanitizeYouTubeInput(draft.youtubeId || ''),
     durationLabel: clampString(draft.durationLabel || '00:00', LIMITS.durationLabel),
     imageUrl: sanitizeImageInput(draft.imageUrl || ''),
@@ -828,9 +860,13 @@ export async function seedSampleEditorialContent(adminUid: string): Promise<numb
       await setDoc(ref, {
         title: ep.title,
         series: ep.series,
+        category: ep.category || '',
         episodeNumber: ep.episodeNumber,
         description: ep.description,
         transcriptSummary: ep.transcriptSummary,
+        transcript: ep.transcript || '',
+        exercisePrompt: ep.exercisePrompt || '',
+        relatedArticleIds: ep.relatedArticleIds || [],
         durationSeconds: ep.durationSeconds,
         durationLabel: ep.durationLabel,
         audioUrl: ep.audioUrl || '',
@@ -853,7 +889,11 @@ export async function seedSampleEditorialContent(adminUid: string): Promise<numb
       await setDoc(ref, {
         title: vid.title,
         series: vid.series,
+        category: vid.category || '',
         description: vid.description,
+        videoDescription: vid.videoDescription || '',
+        transcript: vid.transcript || '',
+        relatedArticleIds: vid.relatedArticleIds || [],
         youtubeId: vid.youtubeId || '',
         durationLabel: vid.durationLabel,
         imageUrl: vid.imageUrl || '',

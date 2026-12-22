@@ -29,6 +29,7 @@ import {
 } from '../data/content';
 import { ResilientImage } from '../components/ResilientImage';
 import { NewsletterForm } from '../components/NewsletterForm';
+import { safeHttpsUrl, safeYouTubeId } from '../utils/url';
 
 interface HomePageProps {
   articles?: Article[];
@@ -450,28 +451,48 @@ export function HomePage({
             </div>
 
             <div className="divide-y divide-[#E6DDC9] border-t border-[#E6DDC9]">
-              {featuredAudio.map((episode) => (
-                <div key={episode.id} className="py-4 flex items-start justify-between gap-4">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-[#7D5D1E]">
-                      <span>{episode.series}</span>
-                      <span aria-hidden="true">·</span>
-                      <span className="tabular-nums">{episode.durationLabel}</span>
+              {featuredAudio.map((episode) => {
+                const hasPlayableAudio = Boolean(safeHttpsUrl(episode.audioUrl));
+                return (
+                  <div key={episode.id} className="py-4 flex items-start justify-between gap-4">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-[#7D5D1E]">
+                        <span>{episode.series}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="tabular-nums">{episode.durationLabel}</span>
+                        {!hasPlayableAudio && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span>Recording pending</span>
+                          </>
+                        )}
+                      </div>
+                      <h3 className="mt-1 font-serif text-xl text-[#1F4020] leading-snug">
+                        {episode.title}
+                      </h3>
                     </div>
-                    <h3 className="mt-1 font-serif text-xl text-[#1F4020] leading-snug">
-                      {episode.title}
-                    </h3>
+                    {hasPlayableAudio ? (
+                      <button
+                        type="button"
+                        onClick={() => onPlayEpisode(episode)}
+                        aria-label={`Play: ${episode.title}`}
+                        className="w-10 h-10 rounded-full bg-[#F7F2E7] hover:bg-[#566B50] text-[#566B50] hover:text-white border border-[#C9AF7A]/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                      >
+                        <Play className="w-4 h-4 ml-0.5" aria-hidden="true" />
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => onNavigate('listen', { filter: episode.series })}
+                        aria-label={`Read episode notes for ${episode.title}`}
+                        className="h-9 px-3 rounded-full bg-[#F7F2E7] hover:bg-[#EFE7D5] text-[#4A423A] border border-[#C9AF7A]/60 text-xs font-medium shrink-0 transition-colors cursor-pointer"
+                      >
+                        Notes
+                      </button>
+                    )}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => onPlayEpisode(episode)}
-                    aria-label={`Play preview: ${episode.title}`}
-                    className="w-10 h-10 rounded-full bg-[#F7F2E7] hover:bg-[#566B50] text-[#566B50] hover:text-white border border-[#C9AF7A]/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
-                  >
-                    <Play className="w-4 h-4 ml-0.5" />
-                  </button>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
 
@@ -515,7 +536,10 @@ export function HomePage({
                       />
                       <span className="absolute bottom-4 left-4 inline-flex items-center gap-2 text-xs text-white tracking-wide">
                         <Play className="w-4 h-4" aria-hidden="true" />
-                        <span>{video.durationLabel}</span>
+                        <span>
+                          {video.durationLabel}
+                          {!safeYouTubeId(video.youtubeId) ? ' · Link pending' : ''}
+                        </span>
                       </span>
                     </div>
                     <div className="pt-3.5">

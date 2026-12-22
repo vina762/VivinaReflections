@@ -1,11 +1,17 @@
-import { useState, type FormEvent } from 'react';
-import { Check, Edit3, Plus, Trash2, X } from 'lucide-react';
+import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
+import { getDownloadURL, ref as storageRef, uploadBytesResumable } from 'firebase/storage';
+import { Check, Edit3, Plus, Trash2, Upload, X } from 'lucide-react';
 import type {
+  Article,
   AudioSeries,
   BlogCategory,
   ResourceType,
   VideoSeries,
 } from '../../types';
+import { ARTICLES } from '../../data/content';
+import { storage } from '../../firebase/config';
+import { formatSeconds, readAudioFileDuration, validateAudioFile } from '../../utils/audio';
+import { safeHttpsUrl, safeYouTubeId } from '../../utils/url';
 import {
   deleteArticle,
   deleteAudioEpisode,
@@ -308,50 +314,161 @@ export function ArticlesManager({
 }
 
 // -----------------------------------------------------------------------------
-// 2. Audio Manager
+// 2. Audio Manager (real HTTPS URLs + Firebase Storage upload + transcripts)
 // -----------------------------------------------------------------------------
 export function AudioManager({
   adminUid,
   items,
+  articles,
   onChanged,
   onFeedback,
-}: CommonProps & { items: StoredAudioEpisode[] }) {
+}: CommonProps & { items: StoredAudioEpisode[]; articles?: Article[] }) {
+  const articleOptions = articles && articles.length > 0 ? articles : ARTICLES;
+
   const [editing, setEditing] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [title, setTitle] = useState('');
   const [series, setSeries] = useState<AudioSeries>('Conversations with Vivina');
+  const [category, setCategory] = useState<BlogCategory | ''>('Healing and Recovery');
   const [episodeNumber, setEpisodeNumber] = useState('Episode 01');
   const [description, setDescription] = useState('');
   const [transcriptSummary, setTranscriptSummary] = useState('');
-  const [durationSeconds, setDurationSeconds] = useState(300);
-  const [durationLabel, setDurationLabel] = useState('05:00');
+  const [transcript, setTranscript] = useState('');
+  const [exercisePrompt, setExercisePrompt] = useState('');
+  const [relatedArticleIds, setRelatedArticleIds] = useState<string[]>([]);
+  const [durationSeconds, setDurationSeconds] = useState(0);
+  const [durationLabel, setDurationLabel] = useState('00:00');
   const [audioUrl, setAudioUrl] = useState('');
   const [status, setStatus] = useState<PublishStatus>('draft');
+
+  // Upload & local preview state
+  const [uploading, setUploading] = useState(false);
+  const [uploadPct, setUploadPct] = useState(0);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [localPreviewUrl, setLocalPreviewUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (localPreviewUrl) URL.revokeObjectURL(localPreviewUrl);
+    };
+  }, [localPreviewUrl]);
+
+  const clearLocalPreview = () => {
+    if (localPreviewUrl) URL.revokeObjectURL(localPreviewUrl);
+    setLocalPreviewUrl(null);
+  };
 
   const resetForm = () => {
     setEditing(null);
     setTitle('');
     setSeries('Conversations with Vivina');
+    setCategory('Healing and Recovery');
     setEpisodeNumber('Episode 01');
     setDescription('');
     setTranscriptSummary('');
-    setDurationSeconds(300);
-    setDurationLabel('05:00');
+    setTranscript('');
+    setExercisePrompt('');
+    setRelatedArticleIds([]);
+    setDurationSeconds(0);
+    setDurationLabel('00:00');
     setAudioUrl('');
     setStatus('draft');
+    setUploading(false);
+    setUploadPct(0);
+    setUploadError(null);
+    clearLocalPreview();
   };
 
   const startEdit = (item: StoredAudioEpisode) => {
     setEditing(item.id);
     setTitle(item.title);
     setSeries(item.series);
+    setCategory(item.category || '');
     setEpisodeNumber(item.episodeNumber);
     setDescription(item.description);
     setTranscriptSummary(item.transcriptSummary);
+    setTranscript(item.transcript || '');
+    setExercisePrompt(item.exercisePrompt || '');
+    setRelatedArticleIds(item.relatedArticleIds || []);
     setDurationSeconds(item.durationSeconds);
     setDurationLabel(item.durationLabel);
     setAudioUrl(item.audioUrl || '');
     setStatus(item.status);
+    setUploadError(null);
+    clearLocalPreview();
+  };
+
+  const toggleRelatedArticle = (id: string) => {
+    setRelatedArticleIds((prev) => {
+      if (prev.includes(id)) return prev.filter((item) => item !== id);
+      if (prev.length >= 6) return prev;
+      return [...prev, id];
+    });
+  };
+
+  const handleAudioFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadError(null);
+
+    const validationErr = validateAudioFile(file);
+    if (validationErr) {
+      setUploadError(validationErr);
+      e.target.value = '';
+      return;
+    }
+
+    clearLocalPreview();
+    const objectUrl = URL.createObjectURL(file);
+    setLocalPreviewUrl(objectUrl);
+
+    const detectedSeconds = await readAudioFileDuration(file);
+    if (detectedSeconds > 0) {
+      setDurationSeconds(detectedSeconds);
+      setDurationLabel(formatSeconds(detectedSeconds));
+    }
+
+    const safeName = file.name.toLowerCase().replace(/[^a-z0-9._-]/g, '-').slice(0, 80);
+    const targetRef = storageRef(storage, `audio_episodes/${Date.now()}-${safeName}`);
+
+    setUploading(true);
+    setUploadPct(0);
+
+    try {
+      const task = uploadBytesResumable(targetRef, file, {
+        contentType: file.type || 'audio/mpeg',
+      });
+
+      const downloadUrl = await new Promise<string>((resolve, reject) => {
+        task.on(
+          'state_changed',
+          (snapshot) => {
+            if (snapshot.totalBytes > 0) {
+              setUploadPct(Math.round((snapshot.bytesTransferred / snapshot.totalBytes) * 100));
+            }
+          },
+          (err) => reject(err),
+          async () => {
+            try {
+              const url = await getDownloadURL(task.snapshot.ref);
+              resolve(url);
+            } catch (urlErr) {
+              reject(urlErr);
+            }
+          }
+        );
+      });
+
+      setAudioUrl(downloadUrl);
+      onFeedback('Audio uploaded successfully. Preview it below before saving.');
+    } catch {
+      setUploadError(
+        'Could not upload directly to Firebase Storage yet. Ensure Storage is enabled and rules allow admin uploads, or paste a hosted HTTPS audio URL below.'
+      );
+    } finally {
+      setUploading(false);
+      e.target.value = '';
+    }
   };
 
   const handleSubmit = async (e: FormEvent) => {
@@ -360,15 +477,23 @@ export function AudioManager({
       onFeedback('Title and description are required.', true);
       return;
     }
+    if (audioUrl.trim() && !safeHttpsUrl(audioUrl)) {
+      onFeedback('Audio URL must start with https:// or be left blank.', true);
+      return;
+    }
     setSaving(true);
     try {
       await saveAudioEpisode(adminUid, {
         id: editing && editing !== 'new' ? editing : undefined,
         title,
         series,
+        category: category || undefined,
         episodeNumber,
         description,
         transcriptSummary,
+        transcript,
+        exercisePrompt,
+        relatedArticleIds,
         durationSeconds,
         durationLabel,
         audioUrl,
@@ -381,11 +506,13 @@ export function AudioManager({
       onFeedback('Audio episode saved.');
       resetForm();
     } catch {
-      onFeedback('Could not save audio episode. Audio URL must start with https:// or be blank.', true);
+      onFeedback('Could not save audio episode. Check field lengths, HTTPS URL, and permissions.', true);
     } finally {
       setSaving(false);
     }
   };
+
+  const previewSrc = safeHttpsUrl(audioUrl) || localPreviewUrl;
 
   return (
     <div className="space-y-6">
@@ -399,7 +526,7 @@ export function AudioManager({
       </div>
 
       {editing !== null && (
-        <form onSubmit={handleSubmit} className="bg-white rounded-xl border border-[#C9AF7A]/70 p-6 space-y-4">
+        <form onSubmit={handleSubmit} className="bg-white rounded-xl border border-[#C9AF7A]/70 p-6 space-y-5">
           <div className="flex items-center justify-between">
             <h3 className="font-serif text-xl text-[#1F4020]">{editing === 'new' ? 'Create audio episode' : 'Edit audio episode'}</h3>
             <button type="button" onClick={resetForm} className={btnGhost}><X className="w-3.5 h-3.5" /> Cancel</button>
@@ -407,75 +534,193 @@ export function AudioManager({
           <div className="grid sm:grid-cols-2 gap-4">
             <div><label className={labelCls}>Title *</label><input className={inputCls} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} required /></div>
             <div><label className={labelCls}>Series</label><select className={inputCls} value={series} onChange={(e) => setSeries(e.target.value as AudioSeries)}>{VALID_AUDIO_SERIES.map((s) => <option key={s} value={s}>{s}</option>)}</select></div>
-            <div><label className={labelCls}>Episode number</label><input className={inputCls} value={episodeNumber} onChange={(e) => setEpisodeNumber(e.target.value)} maxLength={40} /></div>
+            <div>
+              <label className={labelCls}>Category</label>
+              <select className={inputCls} value={category} onChange={(e) => setCategory(e.target.value as BlogCategory | '')}>
+                <option value="">None selected</option>
+                {VALID_BLOG_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </div>
             <div><label className={labelCls}>Status</label><select className={inputCls} value={status} onChange={(e) => setStatus(e.target.value as PublishStatus)}><option value="draft">Draft (private)</option><option value="published">Published (public)</option></select></div>
-            <div><label className={labelCls}>Duration label</label><input className={inputCls} value={durationLabel} onChange={(e) => setDurationLabel(e.target.value)} maxLength={20} placeholder="08:30" /></div>
-            <div><label className={labelCls}>Duration seconds</label><input type="number" min={0} max={14400} className={inputCls} value={durationSeconds} onChange={(e) => setDurationSeconds(Number(e.target.value) || 0)} /></div>
+            <div><label className={labelCls}>Episode number</label><input className={inputCls} value={episodeNumber} onChange={(e) => setEpisodeNumber(e.target.value)} maxLength={40} /></div>
+            <div className="grid grid-cols-2 gap-3">
+              <div><label className={labelCls}>Duration label</label><input className={inputCls} value={durationLabel} onChange={(e) => setDurationLabel(e.target.value)} maxLength={20} placeholder="08:30" /></div>
+              <div><label className={labelCls}>Duration seconds</label><input type="number" min={0} max={14400} className={inputCls} value={durationSeconds} onChange={(e) => setDurationSeconds(Number(e.target.value) || 0)} /></div>
+            </div>
           </div>
-          <div><label className={labelCls}>HTTPS audio URL (optional)</label><input className={inputCls} value={audioUrl} onChange={(e) => setAudioUrl(e.target.value)} maxLength={500} placeholder="https://..." /></div>
+
+          {/* Audio Upload or Direct HTTPS URL */}
+          <div className="rounded-xl bg-[#FAF6EE] border border-[#C9AF7A]/60 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold text-[#1F4020]">Real audio recording</p>
+                <p className="text-[11px] text-[#4A423A]">Upload MP3/M4A/WAV/OGG/AAC/WebM (max 50 MB) or paste an HTTPS audio URL.</p>
+              </div>
+              <label className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg bg-[#1F4020] hover:bg-[#173218] text-white text-xs font-medium cursor-pointer">
+                <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{uploading ? `Uploading ${uploadPct}%...` : 'Upload audio file'}</span>
+                <input
+                  type="file"
+                  accept="audio/*,.mp3,.m4a,.wav,.ogg,.aac,.webm"
+                  onChange={handleAudioFileChange}
+                  disabled={uploading}
+                  className="sr-only"
+                />
+              </label>
+            </div>
+
+            {uploading && (
+              <div className="h-1.5 rounded-full bg-[#E6DDC9] overflow-hidden">
+                <div className="h-full bg-[#1F4020] transition-all" style={{ width: `${uploadPct}%` }} />
+              </div>
+            )}
+
+            {uploadError && (
+              <p role="alert" className="text-xs text-[#8B3A2B]">{uploadError}</p>
+            )}
+
+            <div>
+              <label className={labelCls}>HTTPS audio URL (populated automatically after upload, or paste manually)</label>
+              <input className={inputCls} value={audioUrl} onChange={(e) => setAudioUrl(e.target.value)} maxLength={500} placeholder="https://..." />
+            </div>
+
+            {previewSrc && (
+              <div className="pt-1 space-y-1.5">
+                <p className="text-[11px] text-[#566B50] font-medium">
+                  {safeHttpsUrl(audioUrl) ? 'Live recording preview:' : 'Local file preview (not yet saved to cloud URL):'}
+                </p>
+                <audio
+                  controls
+                  src={previewSrc}
+                  className="w-full"
+                  onLoadedMetadata={(e) => {
+                    if (Number.isFinite(e.currentTarget.duration) && durationSeconds === 0) {
+                      const secs = Math.round(e.currentTarget.duration);
+                      setDurationSeconds(secs);
+                      setDurationLabel(formatSeconds(secs));
+                    }
+                  }}
+                />
+              </div>
+            )}
+          </div>
+
           <div><label className={labelCls}>Description *</label><textarea rows={2} className={textareaCls} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={600} required /></div>
-          <div><label className={labelCls}>Episode notes / transcript summary</label><textarea rows={3} className={textareaCls} value={transcriptSummary} onChange={(e) => setTranscriptSummary(e.target.value)} maxLength={2500} /></div>
-          <button type="submit" disabled={saving} className={btnPrimary}><Check className="w-3.5 h-3.5" /> {saving ? 'Saving...' : 'Save episode'}</button>
+          <div><label className={labelCls}>Episode notes / summary</label><textarea rows={2} className={textareaCls} value={transcriptSummary} onChange={(e) => setTranscriptSummary(e.target.value)} maxLength={2500} /></div>
+          <div><label className={labelCls}>Full transcript (optional)</label><textarea rows={5} className={textareaCls} value={transcript} onChange={(e) => setTranscript(e.target.value)} maxLength={12000} placeholder="Paste the full episode transcript for accessibility and reading..." /></div>
+          <div><label className={labelCls}>Companion reflection exercise prompt (optional)</label><textarea rows={2} className={textareaCls} value={exercisePrompt} onChange={(e) => setExercisePrompt(e.target.value)} maxLength={600} placeholder="One concrete prompt listeners can write down after listening..." /></div>
+
+          <div>
+            <p className={labelCls}>Related articles (select up to 6)</p>
+            <div className="grid sm:grid-cols-2 gap-2 max-h-40 overflow-y-auto rounded-lg border border-[#C9BFA9] bg-[#FAF6EE] p-3">
+              {articleOptions.map((art) => {
+                const checked = relatedArticleIds.includes(art.id);
+                return (
+                  <label key={art.id} className="flex items-start gap-2 text-xs text-[#2B2621] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleRelatedArticle(art.id)}
+                      className="mt-0.5 accent-[#1F4020]"
+                    />
+                    <span className="leading-snug">{art.title}</span>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+
+          <button type="submit" disabled={saving || uploading} className={btnPrimary}><Check className="w-3.5 h-3.5" /> {saving ? 'Saving...' : 'Save episode'}</button>
         </form>
       )}
 
       <div className="divide-y divide-[#E6DDC9] bg-white rounded-xl border border-[#C9AF7A]/60">
         {items.length === 0 && <p className="p-6 text-sm text-[#4A423A]">No audio episodes stored in Firestore yet.</p>}
-        {items.map((item) => (
-          <div key={item.id} className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="min-w-0">
-              <p className="text-xs text-[#7D5D1E]">{item.status === 'published' ? 'Published' : 'Draft'} · {item.series} · {item.durationLabel}</p>
-              <h3 className="font-serif text-xl text-[#1F4020] truncate">{item.title}</h3>
+        {items.map((item) => {
+          const hasAudio = Boolean(safeHttpsUrl(item.audioUrl));
+          return (
+            <div key={item.id} className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="min-w-0">
+                <p className="text-xs text-[#7D5D1E]">
+                  {item.status === 'published' ? 'Published' : 'Draft'} · {item.series}
+                  {item.category ? ` · ${item.category}` : ''} · {item.durationLabel} ·{' '}
+                  <span className={hasAudio ? 'text-[#1F4020] font-semibold' : 'text-[#8B3A2B]'}>
+                    {hasAudio ? 'Audio ready' : 'No audio URL'}
+                  </span>
+                </p>
+                <h3 className="font-serif text-xl text-[#1F4020] truncate">{item.title}</h3>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button type="button" onClick={() => startEdit(item)} className={btnGhost}><Edit3 className="w-3.5 h-3.5" /> Edit</button>
+                <ConfirmDeleteButton
+                  label={`Delete ${item.title}`}
+                  onConfirm={async () => {
+                    try {
+                      await deleteAudioEpisode(item.id);
+                      await onChanged();
+                      onFeedback('Audio episode deleted.');
+                    } catch {
+                      onFeedback('Could not delete audio episode.', true);
+                    }
+                  }}
+                />
+              </div>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <button type="button" onClick={() => startEdit(item)} className={btnGhost}><Edit3 className="w-3.5 h-3.5" /> Edit</button>
-              <ConfirmDeleteButton
-                label={`Delete ${item.title}`}
-                onConfirm={async () => {
-                  try {
-                    await deleteAudioEpisode(item.id);
-                    await onChanged();
-                    onFeedback('Audio episode deleted.');
-                  } catch {
-                    onFeedback('Could not delete audio episode.', true);
-                  }
-                }}
-              />
-            </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
 }
 
 // -----------------------------------------------------------------------------
-// 3. Videos Manager
+// 3. Videos Manager (YouTube embed parsing + accessible description & transcript)
 // -----------------------------------------------------------------------------
 export function VideosManager({
   adminUid,
   items,
+  articles,
   onChanged,
   onFeedback,
-}: CommonProps & { items: StoredVideoEntry[] }) {
+}: CommonProps & { items: StoredVideoEntry[]; articles?: Article[] }) {
+  const articleOptions = articles && articles.length > 0 ? articles : ARTICLES;
+
   const [editing, setEditing] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [title, setTitle] = useState('');
   const [series, setSeries] = useState<VideoSeries>('Illustrated Life Stories');
+  const [category, setCategory] = useState<BlogCategory | ''>('Healing and Recovery');
   const [description, setDescription] = useState('');
+  const [videoDescription, setVideoDescription] = useState('');
+  const [transcript, setTranscript] = useState('');
+  const [relatedArticleIds, setRelatedArticleIds] = useState<string[]>([]);
   const [youtubeId, setYoutubeId] = useState('');
   const [durationLabel, setDurationLabel] = useState('08:00');
   const [imageUrl, setImageUrl] = useState('');
   const [status, setStatus] = useState<PublishStatus>('draft');
 
+  const parsedYoutubeId = safeYouTubeId(youtubeId);
+
   const resetForm = () => {
-    setEditing(null); setTitle(''); setSeries('Illustrated Life Stories'); setDescription('');
+    setEditing(null); setTitle(''); setSeries('Illustrated Life Stories'); setCategory('Healing and Recovery');
+    setDescription(''); setVideoDescription(''); setTranscript(''); setRelatedArticleIds([]);
     setYoutubeId(''); setDurationLabel('08:00'); setImageUrl(''); setStatus('draft');
   };
 
   const startEdit = (item: StoredVideoEntry) => {
-    setEditing(item.id); setTitle(item.title); setSeries(item.series); setDescription(item.description);
-    setYoutubeId(item.youtubeId || ''); setDurationLabel(item.durationLabel); setImageUrl(item.imageUrl || ''); setStatus(item.status);
+    setEditing(item.id); setTitle(item.title); setSeries(item.series); setCategory(item.category || '');
+    setDescription(item.description); setVideoDescription(item.videoDescription || '');
+    setTranscript(item.transcript || ''); setRelatedArticleIds(item.relatedArticleIds || []);
+    setYoutubeId(item.youtubeId || ''); setDurationLabel(item.durationLabel);
+    setImageUrl(item.imageUrl || ''); setStatus(item.status);
+  };
+
+  const toggleRelatedArticle = (id: string) => {
+    setRelatedArticleIds((prev) => {
+      if (prev.includes(id)) return prev.filter((item) => item !== id);
+      if (prev.length >= 6) return prev;
+      return [...prev, id];
+    });
   };
 
   const handleSubmit = async (e: FormEvent) => {
@@ -483,12 +728,27 @@ export function VideosManager({
     if (title.trim().length < 2 || description.trim().length < 2) {
       onFeedback('Title and description are required.', true); return;
     }
+    if (youtubeId.trim() && !parsedYoutubeId) {
+      onFeedback('Enter a valid 11-character YouTube video ID or YouTube URL.', true); return;
+    }
     setSaving(true);
     try {
       await saveVideoEntry(adminUid, {
         id: editing && editing !== 'new' ? editing : undefined,
-        title, series, description, youtubeId, durationLabel, imageUrl,
-        featured: false, pathwayIds: [], isSample: false, status,
+        title,
+        series,
+        category: category || undefined,
+        description,
+        videoDescription,
+        transcript,
+        relatedArticleIds,
+        youtubeId: parsedYoutubeId || '',
+        durationLabel,
+        imageUrl,
+        featured: false,
+        pathwayIds: [],
+        isSample: false,
+        status,
       });
       await onChanged();
       onFeedback('Video saved.');
@@ -518,41 +778,85 @@ export function VideosManager({
           <div className="grid sm:grid-cols-2 gap-4">
             <div><label className={labelCls}>Title *</label><input className={inputCls} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} required /></div>
             <div><label className={labelCls}>Series</label><select className={inputCls} value={series} onChange={(e) => setSeries(e.target.value as VideoSeries)}>{VALID_VIDEO_SERIES.map((s) => <option key={s} value={s}>{s}</option>)}</select></div>
-            <div><label className={labelCls}>YouTube ID or URL (optional)</label><input className={inputCls} value={youtubeId} onChange={(e) => setYoutubeId(e.target.value)} maxLength={100} placeholder="dQw4w9WgXcQ" /></div>
+            <div>
+              <label className={labelCls}>Category</label>
+              <select className={inputCls} value={category} onChange={(e) => setCategory(e.target.value as BlogCategory | '')}>
+                <option value="">None selected</option>
+                {VALID_BLOG_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </div>
             <div><label className={labelCls}>Status</label><select className={inputCls} value={status} onChange={(e) => setStatus(e.target.value as PublishStatus)}><option value="draft">Draft (private)</option><option value="published">Published (public)</option></select></div>
+            <div>
+              <label className={labelCls}>YouTube URL or 11-char ID</label>
+              <input className={inputCls} value={youtubeId} onChange={(e) => setYoutubeId(e.target.value)} maxLength={150} placeholder="https://youtu.be/... or dQw4w9WgXcQ" />
+              {youtubeId.trim() && (
+                <p className={`mt-1 text-[11px] ${parsedYoutubeId ? 'text-[#1F4020]' : 'text-[#8B3A2B]'}`}>
+                  {parsedYoutubeId ? `Verified YouTube ID: ${parsedYoutubeId}` : 'Unrecognised YouTube URL or ID.'}
+                </p>
+              )}
+            </div>
             <div><label className={labelCls}>Duration label</label><input className={inputCls} value={durationLabel} onChange={(e) => setDurationLabel(e.target.value)} maxLength={20} /></div>
-            <div><label className={labelCls}>Thumbnail URL (optional)</label><input className={inputCls} value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} maxLength={500} /></div>
           </div>
-          <div><label className={labelCls}>Description *</label><textarea rows={2} className={textareaCls} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={600} required /></div>
+          <div><label className={labelCls}>Thumbnail URL (optional)</label><input className={inputCls} value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} maxLength={500} /></div>
+          <div><label className={labelCls}>Summary description *</label><textarea rows={2} className={textareaCls} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={600} required /></div>
+          <div><label className={labelCls}>Accessible video description (for screen readers &amp; visual context)</label><textarea rows={3} className={textareaCls} value={videoDescription} onChange={(e) => setVideoDescription(e.target.value)} maxLength={2500} placeholder="Describe key visual scenes and spoken themes for accessibility..." /></div>
+          <div><label className={labelCls}>Full transcript (optional)</label><textarea rows={4} className={textareaCls} value={transcript} onChange={(e) => setTranscript(e.target.value)} maxLength={12000} /></div>
+
+          <div>
+            <p className={labelCls}>Related articles (select up to 6)</p>
+            <div className="grid sm:grid-cols-2 gap-2 max-h-40 overflow-y-auto rounded-lg border border-[#C9BFA9] bg-[#FAF6EE] p-3">
+              {articleOptions.map((art) => (
+                <label key={art.id} className="flex items-start gap-2 text-xs text-[#2B2621] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={relatedArticleIds.includes(art.id)}
+                    onChange={() => toggleRelatedArticle(art.id)}
+                    className="mt-0.5 accent-[#1F4020]"
+                  />
+                  <span className="leading-snug">{art.title}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+
           <button type="submit" disabled={saving} className={btnPrimary}><Check className="w-3.5 h-3.5" /> {saving ? 'Saving...' : 'Save video'}</button>
         </form>
       )}
 
       <div className="divide-y divide-[#E6DDC9] bg-white rounded-xl border border-[#C9AF7A]/60">
         {items.length === 0 && <p className="p-6 text-sm text-[#4A423A]">No videos stored in Firestore yet.</p>}
-        {items.map((item) => (
-          <div key={item.id} className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="min-w-0">
-              <p className="text-xs text-[#7D5D1E]">{item.status === 'published' ? 'Published' : 'Draft'} · {item.series} · {item.durationLabel}</p>
-              <h3 className="font-serif text-xl text-[#1F4020] truncate">{item.title}</h3>
+        {items.map((item) => {
+          const hasEmbed = Boolean(safeYouTubeId(item.youtubeId));
+          return (
+            <div key={item.id} className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="min-w-0">
+                <p className="text-xs text-[#7D5D1E]">
+                  {item.status === 'published' ? 'Published' : 'Draft'} · {item.series}
+                  {item.category ? ` · ${item.category}` : ''} · {item.durationLabel} ·{' '}
+                  <span className={hasEmbed ? 'text-[#1F4020] font-semibold' : 'text-[#8B3A2B]'}>
+                    {hasEmbed ? 'YouTube linked' : 'No video link'}
+                  </span>
+                </p>
+                <h3 className="font-serif text-xl text-[#1F4020] truncate">{item.title}</h3>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button type="button" onClick={() => startEdit(item)} className={btnGhost}><Edit3 className="w-3.5 h-3.5" /> Edit</button>
+                <ConfirmDeleteButton
+                  label={`Delete ${item.title}`}
+                  onConfirm={async () => {
+                    try {
+                      await deleteVideoEntry(item.id);
+                      await onChanged();
+                      onFeedback('Video deleted.');
+                    } catch {
+                      onFeedback('Could not delete video.', true);
+                    }
+                  }}
+                />
+              </div>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <button type="button" onClick={() => startEdit(item)} className={btnGhost}><Edit3 className="w-3.5 h-3.5" /> Edit</button>
-              <ConfirmDeleteButton
-                label={`Delete ${item.title}`}
-                onConfirm={async () => {
-                  try {
-                    await deleteVideoEntry(item.id);
-                    await onChanged();
-                    onFeedback('Video deleted.');
-                  } catch {
-                    onFeedback('Could not delete video.', true);
-                  }
-                }}
-              />
-            </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

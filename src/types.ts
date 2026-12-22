@@ -88,9 +88,13 @@ export interface AudioEpisode {
   id: string;
   title: string;
   series: AudioSeries;
+  category?: BlogCategory;
   episodeNumber: string;
   description: string;
   transcriptSummary: string;
+  transcript?: string;
+  exercisePrompt?: string;
+  relatedArticleIds?: string[];
   durationSeconds: number;
   durationLabel: string;
   audioUrl?: string;
@@ -103,7 +107,11 @@ export interface VideoEntry {
   id: string;
   title: string;
   series: VideoSeries;
+  category?: BlogCategory;
   description: string;
+  videoDescription?: string;
+  transcript?: string;
+  relatedArticleIds?: string[];
   youtubeId?: string;
   durationLabel: string;
   imageUrl?: string;

@@ -89,7 +89,7 @@ function buildContentSecurityPolicy(prod: boolean): string {
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com data:",
     "img-src 'self' data: https:",
-    "media-src 'self' https:",
+    "media-src 'self' https: blob:",
     "frame-src https://www.youtube-nocookie.com https://gen-lang-client-0940171942.firebaseapp.com https://accounts.google.com",
     `connect-src ${connectSrc}`,
     "object-src 'none'",

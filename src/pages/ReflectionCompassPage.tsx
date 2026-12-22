@@ -37,6 +37,7 @@ import {
   JOURNALS,
   VIDEO_ENTRIES,
 } from '../data/content';
+import { safeHttpsUrl } from '../utils/url';
 
 interface CompassPathway {
   id: string;
@@ -525,11 +526,13 @@ export function ReflectionCompassPage({
             <ul className="divide-y divide-[#E6DDC9] border-t border-b border-[#E6DDC9]">
               {recommendedAudio.map((ep) => {
                 const isCurrent = activeEpisodeId === ep.id;
+                const hasPlayableAudio = Boolean(safeHttpsUrl(ep.audioUrl));
                 return (
                   <li key={ep.id} className="py-4 flex items-start justify-between gap-4">
                     <div className="min-w-0">
                       <p className="text-xs text-[#7D5D1E]">
                         {ep.series} · <span className="tabular-nums">{ep.durationLabel}</span>
+                        {!hasPlayableAudio && ' · Recording pending'}
                       </p>
                       <p className="mt-1 font-serif text-xl text-[#1F4020] leading-snug">
                         {ep.title}
@@ -538,24 +541,34 @@ export function ReflectionCompassPage({
                         {ep.description}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => onPlayEpisode(ep)}
-                      aria-label={
-                        isCurrent && isPlaying ? `Pause ${ep.title}` : `Play ${ep.title}`
-                      }
-                      className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 border transition-colors cursor-pointer ${
-                        isCurrent && isPlaying
-                          ? 'bg-[#1F4020] text-white border-[#1F4020]'
-                          : 'bg-[#F7F2E7] hover:bg-[#566B50] text-[#566B50] hover:text-white border-[#C9AF7A]/70'
-                      }`}
-                    >
-                      {isCurrent && isPlaying ? (
-                        <Pause className="w-4 h-4" />
-                      ) : (
-                        <Play className="w-4 h-4 ml-0.5" />
-                      )}
-                    </button>
+                    {hasPlayableAudio ? (
+                      <button
+                        type="button"
+                        onClick={() => onPlayEpisode(ep)}
+                        aria-label={
+                          isCurrent && isPlaying ? `Pause ${ep.title}` : `Play ${ep.title}`
+                        }
+                        className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 border transition-colors cursor-pointer ${
+                          isCurrent && isPlaying
+                            ? 'bg-[#1F4020] text-white border-[#1F4020]'
+                            : 'bg-[#F7F2E7] hover:bg-[#566B50] text-[#566B50] hover:text-white border-[#C9AF7A]/70'
+                        }`}
+                      >
+                        {isCurrent && isPlaying ? (
+                          <Pause className="w-4 h-4" aria-hidden="true" />
+                        ) : (
+                          <Play className="w-4 h-4 ml-0.5" aria-hidden="true" />
+                        )}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => onNavigate('listen', { filter: ep.series })}
+                        className="h-9 px-3 rounded-full bg-[#F7F2E7] hover:bg-[#EFE7D5] text-[#4A423A] border border-[#C9AF7A]/60 text-xs font-medium shrink-0 cursor-pointer"
+                      >
+                        Notes
+                      </button>
+                    )}
                   </li>
                 );
               })}

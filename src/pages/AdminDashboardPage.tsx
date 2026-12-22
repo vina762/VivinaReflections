@@ -436,6 +436,7 @@ export function AdminDashboardPage({
           <AudioManager
             adminUid={user.uid}
             items={audio}
+            articles={articles}
             onChanged={() => refreshData(true)}
             onFeedback={showFeedback}
           />
@@ -445,6 +446,7 @@ export function AdminDashboardPage({
           <VideosManager
             adminUid={user.uid}
             items={videos}
+            articles={articles}
             onChanged={() => refreshData(true)}
             onFeedback={showFeedback}
           />

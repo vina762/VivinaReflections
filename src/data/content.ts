@@ -316,11 +316,15 @@ export const AUDIO_EPISODES: AudioEpisode[] = [
     id: 'aud-conversations-01',
     title: 'Staying Steady When a Chapter Ends Unannounced',
     series: 'Conversations with Vivina',
+    category: 'Starting Again',
     episodeNumber: 'Episode 01',
     description:
       'A calm, grounded reflection on meeting sudden change without losing respect for the ground already walked.',
     transcriptSummary:
-      'In this sample episode outline, we reflect on separating sudden loss from personal failure, noticing what remains steady, and naming one gentle next step for the week ahead.',
+      'Planned episode notes: separating sudden loss from personal failure, noticing what remains steady, and naming one practical next step for the week ahead. Recording not yet uploaded.',
+    exercisePrompt:
+      'On a single sheet, write one line for "What has ended" and one line for "What remains steady in my hands today."',
+    relatedArticleIds: ['art-when-plans-fall-quiet', 'art-slow-decisions'],
     durationSeconds: 760,
     durationLabel: '12:40',
     featured: true,
@@ -331,11 +335,15 @@ export const AUDIO_EPISODES: AudioEpisode[] = [
     id: 'aud-whispers-01',
     title: 'For the Evening When You Feel Unheard',
     series: 'Whispers to the Wounded',
+    category: 'Healing and Recovery',
     episodeNumber: 'Episode 01',
     description:
       'Quiet companion words for the tender hours when explaining your pain feels exhausting.',
     transcriptSummary:
-      'Sample outline: acknowledging quiet grief, letting go of the need to defend your feelings, and offering yourself steady warmth before rest.',
+      'Planned episode notes: acknowledging quiet grief, letting go of the need to defend your feelings, and lowering unnecessary pressure before rest. Recording not yet uploaded.',
+    exercisePrompt:
+      'Complete this sentence quietly before bed: "Tonight I give myself permission to stop carrying ________."',
+    relatedArticleIds: ['art-tending-emotional-fatigue', 'art-when-plans-fall-quiet'],
     durationSeconds: 510,
     durationLabel: '08:30',
     featured: true,
@@ -346,11 +354,15 @@ export const AUDIO_EPISODES: AudioEpisode[] = [
     id: 'aud-letters-01',
     title: 'A Letter to the Version of You Who Tried Their Best',
     series: 'Letters Never Sent',
+    category: "Life's Difficult Truths",
     episodeNumber: 'Episode 01',
     description:
-      'Putting into words the forgiveness and clarity that often go unspoken between yesterday and today.',
+      'Putting into words the honesty and clarity that often go unspoken between yesterday and today.',
     transcriptSummary:
-      'Sample outline: reflecting on a past season with mature compassion—owning lessons learned without keeping old shame alive.',
+      'Planned episode notes: reflecting on a past season with clear eyes—owning lessons learned without keeping old self-punishment alive. Recording not yet uploaded.',
+    exercisePrompt:
+      'Write one practical lesson a past mistake taught you, followed by one sentence releasing the need to keep replaying it.',
+    relatedArticleIds: ['art-carrying-regret-without-living-there'],
     durationSeconds: 615,
     durationLabel: '10:15',
     featured: false,
@@ -361,11 +373,15 @@ export const AUDIO_EPISODES: AudioEpisode[] = [
     id: 'aud-quiet-01',
     title: 'Why Discomfort Often Arrives Before Honesty',
     series: 'Quiet Truths',
+    category: 'Understanding Yourself',
     episodeNumber: 'Episode 01',
     description:
       'Short, direct truths about self-awareness, emotional habits, and the freedom of seeing clearly.',
     transcriptSummary:
-      'Sample outline: distinguishing productive honesty from harsh self-criticism, and sitting briefly with an uncomfortable question until clarity emerges.',
+      'Planned episode notes: distinguishing productive honesty from harsh self-criticism, and sitting briefly with an uncomfortable question until clarity emerges. Recording not yet uploaded.',
+    exercisePrompt:
+      'For three evenings this week, write one line each for: What gave warmth, What felt heavy, and What felt honest.',
+    relatedArticleIds: ['art-naming-what-drains-you', 'art-conversations-we-avoid'],
     durationSeconds: 440,
     durationLabel: '07:20',
     featured: true,
@@ -376,11 +392,15 @@ export const AUDIO_EPISODES: AudioEpisode[] = [
     id: 'aud-unshackle-01',
     title: 'Laying Down Expectations You Never Agreed to Carry',
     series: 'Unshackle Within',
+    category: 'Emotional Wellbeing',
     episodeNumber: 'Episode 01',
     description:
       'Stepping free from invisible rules, family pressure, and the exhaustion of constant performance.',
     transcriptSummary:
-      'Sample outline: identifying inherited obligations versus chosen values, and practising calm boundaries in everyday life.',
+      'Planned episode notes: identifying inherited obligations versus chosen values, and practising calm boundaries in everyday life. Recording not yet uploaded.',
+    exercisePrompt:
+      'Name one expectation you are fulfilling out of guilt rather than genuine capacity, and draft one calm boundary sentence.',
+    relatedArticleIds: ['art-tending-emotional-fatigue', 'art-slow-decisions'],
     durationSeconds: 690,
     durationLabel: '11:30',
     featured: false,
@@ -391,11 +411,15 @@ export const AUDIO_EPISODES: AudioEpisode[] = [
     id: 'aud-grace-01',
     title: 'Enough Strength for This Ordinary Morning',
     series: 'Grace for Today',
+    category: 'Personal Growth',
     episodeNumber: 'Episode 01',
     description:
       'A brief morning encouragement focused on patience, steadiness, and taking life one honest hour at a time.',
     transcriptSummary:
-      'Sample outline: setting down tomorrow’s hypothetical worries and greeting today with calm presence.',
+      'Planned episode notes: setting down tomorrow’s hypothetical worries and greeting today with calm presence. Recording not yet uploaded.',
+    exercisePrompt:
+      'Choose one single anchor habit you will protect for the next seven mornings—no bigger than ten quiet minutes.',
+    relatedArticleIds: ['art-when-plans-fall-quiet', 'art-naming-what-drains-you'],
     durationSeconds: 360,
     durationLabel: '06:00',
     featured: false,
@@ -409,8 +433,12 @@ export const VIDEO_ENTRIES: VideoEntry[] = [
     id: 'vid-illustrated-01',
     title: 'The Second Morning: Learning to Walk a New Road',
     series: 'Illustrated Life Stories',
+    category: 'Starting Again',
     description:
       'An illustrated story exploring grief, quiet endurance, and discovering small signs of new life after an unexpected turn.',
+    videoDescription:
+      'Planned visual reflection: soft sunrise scenes transitioning into an ordinary morning walk, paired with calm narration about accepting a closed chapter and choosing one steady next step. YouTube embed link not yet added.',
+    relatedArticleIds: ['art-when-plans-fall-quiet'],
     durationLabel: '09:15',
     imageUrl: IMAGES.startingAgain,
     featured: true,
@@ -421,8 +449,12 @@ export const VIDEO_ENTRIES: VideoEntry[] = [
     id: 'vid-deep-01',
     title: 'Making Peace With What Did Not Become What You Hoped',
     series: 'Deep Reflections',
+    category: 'Healing and Recovery',
     description:
       'A thoughtful long-form reflection on disappointment, honest mourning, and finding steadiness beyond unmet expectations.',
+    videoDescription:
+      'Planned spoken reflection exploring the difference between healthy mourning and prolonged self-blame after unmet expectations. YouTube embed link not yet added.',
+    relatedArticleIds: ['art-carrying-regret-without-living-there', 'art-tending-emotional-fatigue'],
     durationLabel: '14:20',
     imageUrl: IMAGES.healing,
     featured: true,
@@ -433,8 +465,12 @@ export const VIDEO_ENTRIES: VideoEntry[] = [
     id: 'vid-conversations-01',
     title: 'When Silence Enters the Room: Honest Boundaries',
     series: 'Conversations with Vivina',
+    category: 'Relationships',
     description:
       'Exploring how mature dialogue and gentle boundaries protect dignity in close relationships.',
+    videoDescription:
+      'Planned seated conversation outlining how unspoken hurt accumulates into distance, with three practical sentence structures for calm boundary talks. YouTube embed link not yet added.',
+    relatedArticleIds: ['art-conversations-we-avoid'],
     durationLabel: '11:45',
     imageUrl: IMAGES.relationships,
     featured: true,
@@ -445,8 +481,12 @@ export const VIDEO_ENTRIES: VideoEntry[] = [
     id: 'vid-short-01',
     title: 'One Question to Ask When Your Mind Feels Crowded',
     series: 'Short Reflections',
+    category: 'Life Decisions',
     description:
       'A calm three-minute pause to separate urgent noise from what truly needs your attention.',
+    videoDescription:
+      'Planned brief visual pause inviting the viewer to separate urgent external pressure from genuinely time-sensitive decisions. YouTube embed link not yet added.',
+    relatedArticleIds: ['art-slow-decisions', 'art-naming-what-drains-you'],
     durationLabel: '03:10',
     imageUrl: IMAGES.hero,
     featured: false,
@@ -457,8 +497,12 @@ export const VIDEO_ENTRIES: VideoEntry[] = [
     id: 'vid-special-01',
     title: 'Foundations of Starting Over — Series Introduction',
     series: 'Special Series',
+    category: 'Starting Again',
     description:
       'An overview of the upcoming multi-part reflection series on rebuilding life with patience and wisdom.',
+    videoDescription:
+      'Planned series introduction outlining the themes of emotional inventory, pacing grief, setting clear boundaries, and rebuilding repeatable daily routines. YouTube embed link not yet added.',
+    relatedArticleIds: ['art-when-plans-fall-quiet'],
     durationLabel: '08:05',
     imageUrl: IMAGES.listen,
     featured: false,
