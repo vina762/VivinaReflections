@@ -4,6 +4,8 @@ import type { Article, AudioEpisode, NavigateOptions, PageId } from '../types';
 import { ARTICLES, AUDIO_EPISODES, BLOG_CATEGORIES } from '../data/content';
 import { ResilientImage } from '../components/ResilientImage';
 import { FilterBar } from '../components/FilterBar';
+import { ClosingReflectionSection } from '../components/ClosingReflectionSection';
+import { getArticleClosing } from '../data/closingReflections';
 
 interface BlogPageProps {
   articles?: Article[];
@@ -132,44 +134,15 @@ export function BlogPage({
           ))}
         </div>
 
-        {/* Related Content */}
-        <section className="mt-20 pt-12 border-t border-[#554B43]/15">
-          <h2 className="font-serif text-3xl text-[#362F2A] mb-8">Continue reflecting</h2>
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-8">
-            {relatedArticles.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => selectArticle(item.id)}
-                className="text-left group cursor-pointer border-t border-[#554B43]/15 pt-5"
-              >
-                <p className="text-xs text-[#876E44]">{item.category}</p>
-                <h3 className="mt-2 font-serif text-xl text-[#362F2A] group-hover:text-[#596B55] transition-colors leading-snug">
-                  {item.title}
-                </h3>
-                <p className="mt-2 text-sm text-[#554B43] leading-relaxed">{item.excerpt}</p>
-              </button>
-            ))}
-          </div>
-
-          {relatedAudio.length > 0 && (
-            <div className="mt-10 pt-8 border-t border-[#554B43]/12 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div>
-                <p className="text-xs text-[#876E44] tracking-wide uppercase">Audio companion</p>
-                <p className="font-serif text-xl text-[#362F2A] mt-1">{relatedAudio[0].title}</p>
-                <p className="text-xs text-[#554B43]">{relatedAudio[0].series} · {relatedAudio[0].durationLabel}</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => onNavigate('listen', { filter: relatedAudio[0].series })}
-                className="inline-flex items-center gap-2 text-sm text-[#596B55] border-b border-[#596B55]/40 pb-1 self-start sm:self-auto whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <span>Open in Listen</span>
-                <ArrowRight className="w-4 h-4" aria-hidden="true" />
-              </button>
-            </div>
-          )}
-        </section>
+        {/* Practical Closing Section (Experiencing, Insight, Questions, Next Steps, Related Content) */}
+        <ClosingReflectionSection
+          data={getArticleClosing(activeArticle)}
+          heading="Before you leave this reflection"
+          relatedArticles={relatedArticles}
+          relatedAudio={relatedAudio}
+          onOpenArticle={(item) => selectArticle(item.id)}
+          onNavigate={onNavigate}
+        />
       </article>
     );
   }

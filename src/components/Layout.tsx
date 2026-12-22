@@ -14,6 +14,7 @@ interface LayoutProps {
 const PAGE_HREFS: Record<PageId, string> = {
   home: '/',
   'start-here': '/start-here',
+  compass: '/reflection-compass',
   blog: '/blog',
   listen: '/listen',
   watch: '/watch',
@@ -193,6 +194,13 @@ export function Layout({
                     {isOpen && item.hasDropdown === 'start' && (
                       <div className="absolute left-0 mt-2.5 w-72 bg-[#FDFBF6] border border-[#C9AF7A]/70 rounded-xl py-2 shadow-lg z-50">
                         <a
+                          href="/reflection-compass"
+                          onClick={(e) => handleLinkClick(e, 'compass')}
+                          className="block w-full text-left px-4 py-2 text-xs uppercase tracking-[0.12em] text-[#1F4020] font-bold bg-[#F3EDE0]/70 hover:bg-[#EAE2D0]"
+                        >
+                          Reflection Compass
+                        </a>
+                        <a
                           href="/start-here"
                           onClick={(e) => handleLinkClick(e, 'start-here')}
                           className="block w-full text-left px-4 py-2 text-xs uppercase tracking-[0.12em] text-[#7D5D1E] font-bold hover:bg-[#F3EDE0]"
@@ -330,6 +338,18 @@ export function Layout({
                   </a>
                 );
               })}
+              <a
+                href="/reflection-compass"
+                onClick={(e) => handleLinkClick(e, 'compass')}
+                aria-current={currentPage === 'compass' ? 'page' : undefined}
+                className={`block w-full text-left px-4 py-3 rounded-full text-[15px] transition-colors ${
+                  currentPage === 'compass'
+                    ? 'bg-[#566B50] text-white font-medium'
+                    : 'text-[#1F4020] font-medium bg-[#EFE7D5]/60 hover:bg-[#EFE7D5]'
+                }`}
+              >
+                Reflection Compass
+              </a>
             </div>
             <div className="p-5 border-t border-[#E6DDC9] space-y-3">
               <button
@@ -403,6 +423,15 @@ export function Layout({
                     </li>
                   );
                 })}
+                <li>
+                  <a
+                    href="/reflection-compass"
+                    onClick={(e) => handleLinkClick(e, 'compass')}
+                    className="text-[#4A423A] hover:text-[#1F4020] transition-colors"
+                  >
+                    Reflection Compass
+                  </a>
+                </li>
               </ul>
             </div>
 

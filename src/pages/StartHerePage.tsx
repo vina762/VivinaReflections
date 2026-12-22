@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight, Headphones, Video } from 'lucide-react';
+import { ArrowRight, Compass, Headphones, Video } from 'lucide-react';
 import type { NavigateOptions, PageId } from '../types';
 import { ARTICLES, AUDIO_EPISODES, PATHWAYS, VIDEO_ENTRIES } from '../data/content';
 
@@ -34,6 +34,15 @@ export function StartHerePage({ initialPathwayId, onNavigate }: StartHerePagePro
           gathers related essays, audio reflections, videos, and quiet next steps—without forcing a
           fixed order.
         </p>
+        <button
+          type="button"
+          onClick={() => onNavigate('compass')}
+          className="mt-6 inline-flex items-center gap-2 h-10 px-5 rounded-full bg-[#1F4020] hover:bg-[#173218] text-white text-xs font-medium tracking-wide transition-colors cursor-pointer"
+        >
+          <Compass className="w-4 h-4 text-[#DDB155]" aria-hidden="true" />
+          <span>Try the Reflection Compass</span>
+          <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+        </button>
       </header>
 
       <div className="mt-12 grid lg:grid-cols-[1fr_1.15fr] gap-12 lg:gap-16 items-start">

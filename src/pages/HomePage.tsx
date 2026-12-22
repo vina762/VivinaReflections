@@ -2,6 +2,7 @@ import {
   ArrowRight,
   BookOpen,
   BookText,
+  Compass,
   Download,
   Headphones,
   Play,
@@ -288,10 +289,11 @@ export function HomePage({
             </div>
             <button
               type="button"
-              onClick={() => onNavigate('start-here')}
-              className="inline-flex items-center gap-2 text-sm text-[#566B50] hover:text-[#1F4020] border-b border-[#C59B42] pb-1 self-start md:self-auto whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+              onClick={() => onNavigate('compass')}
+              className="inline-flex items-center gap-2 text-sm text-[#1F4020] font-medium hover:text-[#566B50] border-b border-[#C59B42] pb-1 self-start md:self-auto whitespace-nowrap shrink-0 cursor-pointer transition-colors"
             >
-              <span>View all eight pathways</span>
+              <Compass className="w-4 h-4 text-[#566B50]" aria-hidden="true" />
+              <span>Open Reflection Compass</span>
               <ArrowRight className="w-4 h-4" aria-hidden="true" />
             </button>
           </div>

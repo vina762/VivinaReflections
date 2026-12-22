@@ -1,6 +1,7 @@
 export type PageId =
   | 'home'
   | 'start-here'
+  | 'compass'
   | 'blog'
   | 'listen'
   | 'watch'
@@ -158,4 +159,5 @@ export interface NavigateOptions {
   articleId?: string;
   slug?: string;
   pathwayId?: string;
+  topic?: string;
 }

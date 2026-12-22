@@ -11,6 +11,11 @@ const PAGE_SEO: Record<PageId, { title: string; description: string }> = {
     description:
       'Choose a gentle starting pathway suited to what you are carrying today, from healing and relationships to starting again and self-understanding.',
   },
+  compass: {
+    title: 'Reflection Compass — Vivina Reflections',
+    description:
+      'Explore gentle guidance tailored to what you would like help understanding today—no account needed and no personal data collected.',
+  },
   blog: {
     title: 'The Blog — Vivina Reflections',
     description:

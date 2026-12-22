@@ -1,20 +1,34 @@
-import { useMemo, useState } from 'react';
-import { ArrowRight, Search } from 'lucide-react';
-import type { NavigateOptions, PageId, ResourceItem } from '../types';
-import { RESOURCES, RESOURCE_TYPES } from '../data/content';
+import { useMemo, useRef, useState } from 'react';
+import { ArrowRight, BookOpenCheck, Search, X } from 'lucide-react';
+import type { Article, AudioEpisode, NavigateOptions, PageId, ResourceItem } from '../types';
+import { ARTICLES, AUDIO_EPISODES, RESOURCES, RESOURCE_TYPES } from '../data/content';
 import { FilterBar } from '../components/FilterBar';
+import { ClosingReflectionSection } from '../components/ClosingReflectionSection';
+import { getResourceClosing } from '../data/closingReflections';
 import { safeHttpsUrl } from '../utils/url';
 
 interface ResourcesPageProps {
   resources?: ResourceItem[];
+  articles?: Article[];
+  audioEpisodes?: AudioEpisode[];
   onNavigate: (page: PageId, options?: NavigateOptions) => void;
   onGetJournal: () => void;
 }
 
-export function ResourcesPage({ resources, onNavigate, onGetJournal }: ResourcesPageProps) {
+export function ResourcesPage({
+  resources,
+  articles,
+  audioEpisodes,
+  onNavigate,
+  onGetJournal,
+}: ResourcesPageProps) {
   const resourceList = resources && resources.length > 0 ? resources : RESOURCES;
+  const articlePool = articles && articles.length > 0 ? articles : ARTICLES;
+  const audioPool = audioEpisodes && audioEpisodes.length > 0 ? audioEpisodes : AUDIO_EPISODES;
   const [selectedType, setSelectedType] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState('');
+  const [selectedResourceId, setSelectedResourceId] = useState<string | null>(null);
+  const guideRef = useRef<HTMLDivElement>(null);
 
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -110,7 +124,7 @@ export function ResourcesPage({ resources, onNavigate, onGetJournal }: Resources
                 <p className="mt-3 text-sm leading-relaxed text-[#554B43]">{item.description}</p>
               </div>
 
-              <div className="mt-6 pt-4 border-t border-[#554B43]/10">
+              <div className="mt-6 pt-4 border-t border-[#554B43]/10 flex flex-wrap items-center justify-between gap-3">
                 {(() => {
                   const externalHref = safeHttpsUrl(item.externalUrl);
                   if (externalHref) {
@@ -150,11 +164,69 @@ export function ResourcesPage({ resources, onNavigate, onGetJournal }: Resources
                     </button>
                   );
                 })()}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedResourceId(item.id);
+                    window.requestAnimationFrame(() => {
+                      guideRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    });
+                  }}
+                  aria-expanded={selectedResourceId === item.id}
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#7D5D1E] hover:text-[#1F4020] transition-colors cursor-pointer"
+                >
+                  <BookOpenCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Practical guide</span>
+                </button>
               </div>
             </article>
           ))}
         </div>
       )}
+
+      {/* Selected Resource Practical Closing Guide */}
+      {(() => {
+        const activeResource = resourceList.find((r) => r.id === selectedResourceId);
+        if (!activeResource) return null;
+        const relatedArticles = articlePool
+          .filter((a) => a.pathwayIds.some((pid) => activeResource.pathwayIds.includes(pid)))
+          .slice(0, 3);
+        const relatedAudio = audioPool
+          .filter((ep) => ep.pathwayIds.some((pid) => activeResource.pathwayIds.includes(pid)))
+          .slice(0, 2);
+
+        return (
+          <div
+            ref={guideRef}
+            className="mt-12 bg-white rounded-3xl border border-[#C9AF7A]/70 p-7 sm:p-10 shadow-sm"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="text-xs text-[#7D5D1E] uppercase tracking-[0.16em] font-bold">
+                  {activeResource.type} · {activeResource.availabilityLabel}
+                </p>
+                <h2 className="mt-1 font-serif text-3xl text-[#1F4020]">{activeResource.title}</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedResourceId(null)}
+                aria-label="Close practical guide"
+                className="w-9 h-9 rounded-full border border-[#C9AF7A]/70 flex items-center justify-center text-[#2B2621] hover:bg-[#F7F2E7] shrink-0 cursor-pointer"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+            <ClosingReflectionSection
+              data={getResourceClosing(activeResource)}
+              heading="How to use this resource well"
+              relatedArticles={relatedArticles}
+              relatedAudio={relatedAudio}
+              onNavigate={onNavigate}
+            />
+          </div>
+        );
+      })()}
     </div>
   );
 }

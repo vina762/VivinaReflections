@@ -7,6 +7,7 @@ import { Layout } from './components/Layout';
 import { AudioBar } from './components/AudioBar';
 import { HomePage } from './pages/HomePage';
 import { StartHerePage } from './pages/StartHerePage';
+import { ReflectionCompassPage } from './pages/ReflectionCompassPage';
 import { BlogPage } from './pages/BlogPage';
 import { ListenPage } from './pages/ListenPage';
 import { WatchPage } from './pages/WatchPage';
@@ -25,6 +26,7 @@ import { safeHttpsUrl } from './utils/url';
 const PATH_TO_PAGE: Record<string, PageId> = {
   '/': 'home',
   '/start-here': 'start-here',
+  '/reflection-compass': 'compass',
   '/blog': 'blog',
   '/listen': 'listen',
   '/watch': 'watch',
@@ -39,6 +41,7 @@ const PATH_TO_PAGE: Record<string, PageId> = {
 const PAGE_TO_PATH: Record<PageId, string> = {
   home: '/',
   'start-here': '/start-here',
+  compass: '/reflection-compass',
   blog: '/blog',
   listen: '/listen',
   watch: '/watch',
@@ -77,8 +80,10 @@ function parseLocation(): RouteState {
 
   const options: NavigateOptions = {};
   const pathway = params.get('pathway');
+  const topic = params.get('topic');
   const filter = params.get('category') || params.get('series');
   if (pathway) options.pathwayId = pathway;
+  if (topic) options.topic = topic;
   if (filter) options.filter = filter;
 
   return { page, options };
@@ -103,6 +108,9 @@ function buildUrl(page: PageId, options: NavigateOptions | undefined, articlesSo
   }
   if (page === 'start-here' && options?.pathwayId) {
     return `/start-here?pathway=${encodeURIComponent(options.pathwayId)}`;
+  }
+  if (page === 'compass' && options?.topic) {
+    return `/reflection-compass?topic=${encodeURIComponent(options.topic)}`;
   }
   return PAGE_TO_PATH[page] || '/';
 }
@@ -401,6 +409,20 @@ export default function App() {
             onNavigate={handleNavigate}
           />
         )}
+        {currentPage === 'compass' && (
+          <ReflectionCompassPage
+            initialTopic={navOptions.topic}
+            articles={siteContent.articles}
+            audioEpisodes={siteContent.audioEpisodes}
+            videos={siteContent.videos}
+            verifiedSupport={siteContent.verifiedSupport}
+            activeEpisodeId={activeEpisode?.id}
+            isPlaying={isPlaying}
+            onPlayEpisode={handlePlayEpisode}
+            onGetJournal={handleGetJournal}
+            onNavigate={handleNavigate}
+          />
+        )}
         {currentPage === 'blog' && (
           <BlogPage
             articles={siteContent.articles}
@@ -432,6 +454,8 @@ export default function App() {
         {currentPage === 'resources' && (
           <ResourcesPage
             resources={siteContent.resources}
+            articles={siteContent.articles}
+            audioEpisodes={siteContent.audioEpisodes}
             onNavigate={handleNavigate}
             onGetJournal={handleGetJournal}
           />
