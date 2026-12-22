@@ -1,0 +1,66 @@
+@import "tailwindcss";
+
+@theme {
+  --color-olive: #566B50;
+  --color-olive-deep: #1E3E1F;
+  --color-olive-dark: #43553D;
+  --color-olive-soft: #E9ECE4;
+  --color-cream: #FBF7EE;
+  --color-cream-card: #F7F2E7;
+  --color-paper: #FDFBF6;
+  --color-linen: #E8E0CF;
+  --color-gold: #C29842;
+  --color-gold-bright: #D6AB4E;
+  --color-gold-dark: #9E782C;
+  --color-charcoal: #4A423A;
+  --color-ink: #2B2621;
+  --font-serif: "Cormorant Garamond", Georgia, "Times New Roman", serif;
+  --font-sans: "Lato", system-ui, -apple-system, sans-serif;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    background-color: #FBF7EE;
+    color: #4A423A;
+    font-family: "Lato", system-ui, -apple-system, sans-serif;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+
+  h1, h2, h3, h4 {
+    font-family: "Cormorant Garamond", Georgia, "Times New Roman", serif;
+    color: #362F2A;
+    text-wrap: balance;
+  }
+
+  button, a, input, select, textarea {
+    outline-color: #596B55;
+  }
+}
+
+.drop-cap::first-letter {
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: 3.4rem;
+  line-height: 0.85;
+  float: left;
+  padding-right: 0.55rem;
+  padding-top: 0.25rem;
+  color: #596B55;
+  font-weight: 500;
+}
+
+.editorial-rule {
+  border-color: rgba(85, 75, 67, 0.14);
+}

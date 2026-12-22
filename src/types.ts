@@ -1,0 +1,159 @@
+export type PageId =
+  | 'home'
+  | 'start-here'
+  | 'blog'
+  | 'listen'
+  | 'watch'
+  | 'journey'
+  | 'support'
+  | 'resources'
+  | 'about'
+  | 'contact'
+  | 'admin';
+
+export type BlogCategory =
+  | 'Understanding Yourself'
+  | 'Healing and Recovery'
+  | 'Relationships'
+  | 'Life Decisions'
+  | 'Starting Again'
+  | 'Personal Growth'
+  | 'Emotional Wellbeing'
+  | "Life's Difficult Truths";
+
+export type AudioSeries =
+  | 'Conversations with Vivina'
+  | 'Whispers to the Wounded'
+  | 'Letters Never Sent'
+  | 'Quiet Truths'
+  | 'Unshackle Within'
+  | 'Grace for Today';
+
+export type VideoSeries =
+  | 'Illustrated Life Stories'
+  | 'Deep Reflections'
+  | 'Conversations with Vivina'
+  | 'Short Reflections'
+  | 'Special Series';
+
+export type ResourceType =
+  | 'Books'
+  | 'Courses'
+  | 'Tools'
+  | 'Audio'
+  | 'Video'
+  | 'Support Organisations';
+
+export interface Pathway {
+  id: string;
+  number: string;
+  title: string;
+  shortLabel: string;
+  description: string;
+  gentleNote: string;
+  recommendedBlogCategories: BlogCategory[];
+  recommendedAudioSeries: AudioSeries[];
+  recommendedVideoSeries: VideoSeries[];
+  primaryAction: {
+    label: string;
+    page: PageId;
+    filter?: string;
+  };
+  secondaryAction?: {
+    label: string;
+    page: PageId;
+    filter?: string;
+  };
+}
+
+export interface Article {
+  id: string;
+  slug: string;
+  title: string;
+  category: BlogCategory;
+  excerpt: string;
+  body: string[];
+  pullQuote?: string;
+  readingTimeMinutes: number;
+  imageUrl?: string;
+  featured: boolean;
+  pathwayIds: string[];
+  publishedLabel: string;
+  isSample: boolean;
+}
+
+export interface AudioEpisode {
+  id: string;
+  title: string;
+  series: AudioSeries;
+  episodeNumber: string;
+  description: string;
+  transcriptSummary: string;
+  durationSeconds: number;
+  durationLabel: string;
+  audioUrl?: string;
+  featured: boolean;
+  pathwayIds: string[];
+  isSample: boolean;
+}
+
+export interface VideoEntry {
+  id: string;
+  title: string;
+  series: VideoSeries;
+  description: string;
+  youtubeId?: string;
+  durationLabel: string;
+  imageUrl?: string;
+  featured: boolean;
+  pathwayIds: string[];
+  isSample: boolean;
+}
+
+export interface JournalItem {
+  id: string;
+  title: string;
+  subtitle: string;
+  description: string;
+  tier: 'free' | 'upcoming_paid' | 'free_exercise' | 'free_audio';
+  availabilityLabel: string;
+  formatLabel: string;
+  imageUrl?: string;
+  prompts?: string[];
+  featured: boolean;
+}
+
+export interface ResourceItem {
+  id: string;
+  title: string;
+  type: ResourceType;
+  description: string;
+  availabilityLabel: string;
+  isFree: boolean;
+  pathwayIds: string[];
+  externalUrl?: string;
+  pendingVerification: boolean;
+}
+
+export interface SupportEntry {
+  id: string;
+  organisation: string;
+  country: string;
+  category: string;
+  telephone: string;
+  whatsapp: string;
+  email: string;
+  website: string;
+  operatingHours: string;
+  eligibility: string;
+  tollFree: boolean | null;
+  lastVerifiedDate: string;
+  verified: boolean;
+  notes: string;
+}
+
+export interface NavigateOptions {
+  filter?: string;
+  articleId?: string;
+  pathwayId?: string;
+}

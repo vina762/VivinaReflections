@@ -1,0 +1,6 @@
+{
+  "name": "Vivina Reflections",
+  "description": "A quiet place where people learn to understand themselves, heal gently, and navigate life with wisdom.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
