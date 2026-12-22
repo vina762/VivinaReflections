@@ -1,20 +1,24 @@
 import { useMemo, useState } from 'react';
 import { ArrowRight, Search } from 'lucide-react';
-import type { NavigateOptions, PageId } from '../types';
+import type { NavigateOptions, PageId, ResourceItem } from '../types';
 import { RESOURCES, RESOURCE_TYPES } from '../data/content';
+import { FilterBar } from '../components/FilterBar';
+import { safeHttpsUrl } from '../utils/url';
 
 interface ResourcesPageProps {
+  resources?: ResourceItem[];
   onNavigate: (page: PageId, options?: NavigateOptions) => void;
   onGetJournal: () => void;
 }
 
-export function ResourcesPage({ onNavigate, onGetJournal }: ResourcesPageProps) {
+export function ResourcesPage({ resources, onNavigate, onGetJournal }: ResourcesPageProps) {
+  const resourceList = resources && resources.length > 0 ? resources : RESOURCES;
   const [selectedType, setSelectedType] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState('');
 
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return RESOURCES.filter((item) => {
+    return resourceList.filter((item) => {
       const matchesType = selectedType === 'All' || item.type === selectedType;
       const matchesQuery =
         !q ||
@@ -23,7 +27,7 @@ export function ResourcesPage({ onNavigate, onGetJournal }: ResourcesPageProps) 
         item.type.toLowerCase().includes(q);
       return matchesType && matchesQuery;
     });
-  }, [selectedType, searchQuery]);
+  }, [resourceList, selectedType, searchQuery]);
 
   const openResource = (type: string) => {
     if (type === 'Tools') onGetJournal();
@@ -65,25 +69,12 @@ export function ResourcesPage({ onNavigate, onGetJournal }: ResourcesPageProps) 
           />
         </div>
 
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Filter resources by type">
-          {['All', ...RESOURCE_TYPES].map((type) => {
-            const active = selectedType === type;
-            return (
-              <button
-                key={type}
-                type="button"
-                onClick={() => setSelectedType(type)}
-                className={`px-3.5 py-2 text-xs tracking-wide transition-colors cursor-pointer whitespace-nowrap shrink-0 border ${
-                  active
-                    ? 'bg-[#596B55] text-white border-[#596B55]'
-                    : 'bg-white text-[#554B43] border-[#554B43]/15 hover:border-[#596B55]/50 hover:text-[#362F2A]'
-                }`}
-              >
-                {type}
-              </button>
-            );
-          })}
-        </div>
+        <FilterBar
+          ariaLabel="Filter resources by type"
+          options={['All', ...RESOURCE_TYPES]}
+          selected={selectedType}
+          onSelect={setSelectedType}
+        />
       </div>
 
       {filtered.length === 0 ? (
@@ -120,26 +111,45 @@ export function ResourcesPage({ onNavigate, onGetJournal }: ResourcesPageProps) 
               </div>
 
               <div className="mt-6 pt-4 border-t border-[#554B43]/10">
-                {item.type === 'Books' ? (
-                  <span className="text-xs text-[#554B43]/75">
-                    Verified reading list pending admin update
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => openResource(item.type)}
-                    className="inline-flex items-center gap-1.5 text-sm text-[#596B55] hover:text-[#362F2A] transition-colors cursor-pointer"
-                  >
-                    <span>
-                      {item.type === 'Tools'
-                        ? 'Download free journal'
-                        : item.type === 'Support Organisations'
-                        ? 'View Find Support'
-                        : `Open ${item.type}`}
-                    </span>
-                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                  </button>
-                )}
+                {(() => {
+                  const externalHref = safeHttpsUrl(item.externalUrl);
+                  if (externalHref) {
+                    return (
+                      <a
+                        href={externalHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 text-sm text-[#566B50] hover:text-[#1F4020] transition-colors underline"
+                      >
+                        <span>Open verified resource</span>
+                        <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                      </a>
+                    );
+                  }
+                  if (item.type === 'Books') {
+                    return (
+                      <span className="text-xs text-[#4A423A]/80">
+                        Verified reading list pending admin update
+                      </span>
+                    );
+                  }
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => openResource(item.type)}
+                      className="inline-flex items-center gap-1.5 text-sm text-[#566B50] hover:text-[#1F4020] transition-colors cursor-pointer"
+                    >
+                      <span>
+                        {item.type === 'Tools'
+                          ? 'Download free journal'
+                          : item.type === 'Support Organisations'
+                          ? 'View Find Support'
+                          : `Open ${item.type}`}
+                      </span>
+                      <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                  );
+                })()}
               </div>
             </article>
           ))}

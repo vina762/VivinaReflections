@@ -1,6 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { Check, Lock } from 'lucide-react';
 import { NewsletterForm } from '../components/NewsletterForm';
+import { isValidEmail } from '../utils/url';
+import { submitEnquiry } from '../firebase/contentService';
+import { isQuotaError } from '../firebase/config';
 
 export function ContactPage() {
   const [name, setName] = useState('');
@@ -22,7 +25,7 @@ export function ContactPage() {
       setError('Please enter your name (at least 2 characters).');
       return;
     }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim())) {
+    if (!isValidEmail(email)) {
       setError('Please enter a valid email address.');
       return;
     }
@@ -41,26 +44,21 @@ export function ContactPage() {
 
     setSubmitting(true);
     try {
-      const response = await fetch('/api/enquiries', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: name.trim(),
-          email: email.trim(),
-          subject: subject.trim(),
-          message: message.trim(),
-          consent,
-          website,
-        }),
+      const result = await submitEnquiry({
+        name: name.trim(),
+        email: email.trim(),
+        subject: subject.trim(),
+        message: message.trim(),
+        consent,
+        website,
       });
-      const data = (await response.json()) as { error?: string; message?: string };
-      if (!response.ok) {
-        setError(data.error || 'Could not send your enquiry right now. Please try again.');
+      if (!result.ok) {
+        setError(result.error || 'Could not send your enquiry right now. Please try again.');
         return;
       }
       setSuccess(
-        data.message ||
-          'Thank you. Your enquiry passed validation safely.'
+        result.message ||
+          'Thank you — your enquiry has been saved securely for administrator review.'
       );
       setName('');
       setEmail('');
@@ -68,8 +66,12 @@ export function ContactPage() {
       setMessage('');
       setConsent(false);
       setWebsite('');
-    } catch {
-      setError('Unable to reach the server right now. Please try again shortly.');
+    } catch (err) {
+      if (isQuotaError(err)) {
+        setError('Daily database quota has been reached. Please try again tomorrow.');
+      } else {
+        setError('Unable to save your enquiry right now. Please try again shortly.');
+      }
     } finally {
       setSubmitting(false);
     }
@@ -228,9 +230,8 @@ export function ContactPage() {
               protect both forms automatically.
             </p>
             <p className="mt-3 text-xs leading-relaxed text-[#554B43]/85">
-              Please note: during this preview stage before Firebase setup is approved, form
-              submissions are validated by the server and intentionally not saved to disk or
-              databases.
+              Enquiries are pre-checked for spam and rate limits, then stored in a write-only
+              Firestore collection accessible strictly to verified, allowlisted administrators.
             </p>
           </section>
 

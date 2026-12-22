@@ -1,9 +1,12 @@
 import { useState, type FormEvent } from 'react';
-import { Check } from 'lucide-react';
+import { ArrowRight, Check, Mail } from 'lucide-react';
+import { isValidEmail } from '../utils/url';
+import { submitNewsletterSignup } from '../firebase/contentService';
+import { isQuotaError } from '../firebase/config';
 
 interface NewsletterFormProps {
   idPrefix: string;
-  variant?: 'band' | 'card';
+  variant?: 'band' | 'card' | 'compact';
 }
 
 export function NewsletterForm({ idPrefix, variant = 'band' }: NewsletterFormProps) {
@@ -20,46 +23,126 @@ export function NewsletterForm({ idPrefix, variant = 'band' }: NewsletterFormPro
     setError(null);
     setSuccess(null);
 
-    if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim())) {
+    if (!isValidEmail(email)) {
       setError('Please enter a valid email address.');
       return;
     }
     if (!consent) {
-      setError('Please confirm that you agree to receive quiet reflections by email.');
+      setError('Please tick the consent box to receive quiet reflections by email.');
       return;
     }
 
     setSubmitting(true);
     try {
-      const response = await fetch('/api/newsletter', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: name.trim(),
-          email: email.trim(),
-          consent,
-          website,
-        }),
+      const result = await submitNewsletterSignup({
+        name: variant === 'compact' ? '' : name.trim(),
+        email: email.trim(),
+        consent,
+        website,
+        source: idPrefix,
       });
-      const data = (await response.json()) as { error?: string; message?: string };
-      if (!response.ok) {
-        setError(data.error || 'Could not complete your sign-up right now. Please try again.');
+      if (!result.ok) {
+        setError(result.error || 'Could not complete your sign-up right now. Please try again.');
         return;
       }
       setSuccess(
-        data.message ||
-          'Thank you — your subscription request has been received. You may unsubscribe at any time.'
+        result.message ||
+          'Thank you — you have been added to our private letter list. You may unsubscribe at any time.'
       );
       setName('');
       setEmail('');
       setConsent(false);
       setWebsite('');
-    } catch {
-      setError('Unable to reach the server right now. Please try again shortly.');
+    } catch (err) {
+      if (isQuotaError(err)) {
+        setError('Daily database quota has been reached. Please try again tomorrow.');
+      } else {
+        setError('Unable to save your subscription right now. Please try again shortly.');
+      }
     } finally {
       setSubmitting(false);
     }
   };
+
+  if (variant === 'compact') {
+    return (
+      <div className="bg-[#FAF6EE]/95 backdrop-blur-sm rounded-2xl border border-[#7C8C6B]/85 p-6 sm:p-7 shadow-[0_10px_30px_rgba(43,38,33,0.12)] max-w-[440px] w-full ml-auto">
+        <div className="flex items-center gap-2.5">
+          <Mail className="w-5 h-5 text-[#1F4020] shrink-0" strokeWidth={2} aria-hidden="true" />
+          <h3 className="font-serif text-[23px] font-bold text-[#1F4020] leading-tight">
+            Join A Letter from Vivina
+          </h3>
+        </div>
+        <p className="mt-2 text-[14px] leading-snug text-[#2B2621]">
+          Get a thoughtful reflection, a practical tip and a question to inspire your journey.
+        </p>
+
+        <form onSubmit={handleSubmit} noValidate className="mt-4">
+          <div className="sr-only" aria-hidden="true">
+            <label htmlFor={`${idPrefix}-website`}>Leave this field empty</label>
+            <input
+              id={`${idPrefix}-website`}
+              type="text"
+              tabIndex={-1}
+              autoComplete="off"
+              value={website}
+              onChange={(e) => setWebsite(e.target.value)}
+            />
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-2.5">
+            <label htmlFor={`${idPrefix}-email`} className="sr-only">
+              Your email address
+            </label>
+            <input
+              id={`${idPrefix}-email`}
+              type="email"
+              required
+              maxLength={254}
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="Your email address"
+              className="flex-1 h-11 px-4 rounded-lg bg-white border border-[#C9BFA9] text-[14px] text-[#2B2621] placeholder:text-[#6B6256] focus:outline-none focus:border-[#1F4020] focus:ring-1 focus:ring-[#1F4020]"
+            />
+            <button
+              type="submit"
+              disabled={submitting}
+              className="h-11 px-5 rounded-lg bg-[#1F4020] hover:bg-[#173218] disabled:opacity-60 text-white text-[14px] font-medium inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+            >
+              <span>{submitting ? 'Sending...' : 'Subscribe'}</span>
+              <ArrowRight className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </div>
+
+          <label
+            htmlFor={`${idPrefix}-consent`}
+            className="mt-3 flex items-start gap-2 text-xs leading-snug text-[#3F3831] cursor-pointer select-none"
+          >
+            <input
+              id={`${idPrefix}-consent`}
+              type="checkbox"
+              checked={consent}
+              onChange={(e) => setConsent(e.target.checked)}
+              className="mt-0.5 h-3.5 w-3.5 accent-[#1F4020] shrink-0"
+            />
+            <span>I agree to receive occasional reflections by email. Never shared.</span>
+          </label>
+
+          {error && (
+            <p role="alert" className="mt-2 text-xs text-[#8B3A2B]">
+              {error}
+            </p>
+          )}
+          {success && (
+            <p role="status" className="mt-2 flex items-start gap-1.5 text-xs text-[#1F4020]">
+              <Check className="w-3.5 h-3.5 mt-0.5 shrink-0" aria-hidden="true" />
+              <span>{success}</span>
+            </p>
+          )}
+        </form>
+      </div>
+    );
+  }
 
   const wrapperClass =
     variant === 'card'
@@ -68,7 +151,6 @@ export function NewsletterForm({ idPrefix, variant = 'band' }: NewsletterFormPro
 
   return (
     <form onSubmit={handleSubmit} noValidate className={wrapperClass}>
-      {/* Hidden honeypot field */}
       <div className="sr-only" aria-hidden="true">
         <label htmlFor={`${idPrefix}-website`}>Leave this field empty</label>
         <input
@@ -93,13 +175,13 @@ export function NewsletterForm({ idPrefix, variant = 'band' }: NewsletterFormPro
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Your first name"
-            className="w-full h-11 px-4 rounded-lg bg-white border border-[#C9BFA9] text-[#2B2621] placeholder:text-[#756C60] focus:outline-none focus:border-[#1F4020] focus:ring-1 focus:ring-[#1F4020] transition-colors text-sm"
+            className="w-full h-11 px-4 rounded-lg bg-white border border-[#C9BFA9] text-[#2B2621] placeholder:text-[#6B6256] focus:outline-none focus:border-[#1F4020] focus:ring-1 focus:ring-[#1F4020] transition-colors text-sm"
           />
         </div>
 
         <div>
           <label htmlFor={`${idPrefix}-email`} className="block text-xs tracking-wide text-[#4A423A] mb-1.5">
-            Email address <span className="text-[#9E782C]">*</span>
+            Email address <span className="text-[#7D5D1E]">*</span>
           </label>
           <input
             id={`${idPrefix}-email`}
@@ -109,7 +191,7 @@ export function NewsletterForm({ idPrefix, variant = 'band' }: NewsletterFormPro
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="you@example.com"
-            className="w-full h-11 px-4 rounded-lg bg-white border border-[#C9BFA9] text-[#2B2621] placeholder:text-[#756C60] focus:outline-none focus:border-[#1F4020] focus:ring-1 focus:ring-[#1F4020] transition-colors text-sm"
+            className="w-full h-11 px-4 rounded-lg bg-white border border-[#C9BFA9] text-[#2B2621] placeholder:text-[#6B6256] focus:outline-none focus:border-[#1F4020] focus:ring-1 focus:ring-[#1F4020] transition-colors text-sm"
           />
         </div>
 
@@ -128,14 +210,14 @@ export function NewsletterForm({ idPrefix, variant = 'band' }: NewsletterFormPro
 
       <label
         htmlFor={`${idPrefix}-consent`}
-        className="mt-4 flex items-start gap-3 text-xs leading-relaxed text-[#554B43] cursor-pointer select-none"
+        className="mt-4 flex items-start gap-3 text-xs leading-relaxed text-[#4A423A] cursor-pointer select-none"
       >
         <input
           id={`${idPrefix}-consent`}
           type="checkbox"
           checked={consent}
           onChange={(e) => setConsent(e.target.checked)}
-          className="mt-0.5 h-4 w-4 accent-[#596B55] shrink-0"
+          className="mt-0.5 h-4 w-4 accent-[#1F4020] shrink-0"
         />
         <span>
           I consent to receiving occasional reflections, journal updates, and audio releases from Vivina
@@ -149,7 +231,7 @@ export function NewsletterForm({ idPrefix, variant = 'band' }: NewsletterFormPro
         </p>
       )}
       {success && (
-        <p role="status" className="mt-3 flex items-start gap-2 text-sm text-[#465543]">
+        <p role="status" className="mt-3 flex items-start gap-2 text-sm text-[#1F4020]">
           <Check className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
           <span>{success}</span>
         </p>

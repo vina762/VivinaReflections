@@ -1,18 +1,22 @@
-import { useState, type FormEvent } from 'react';
 import {
   ArrowRight,
   BookOpen,
   BookText,
-  Check,
   Download,
   Headphones,
-  Mail,
   Play,
   PlayCircle,
   Sprout,
   Users,
 } from 'lucide-react';
-import type { AudioEpisode, NavigateOptions, PageId } from '../types';
+import type {
+  Article,
+  AudioEpisode,
+  NavigateOptions,
+  PageId,
+  ResourceItem,
+  VideoEntry,
+} from '../types';
 import {
   ARTICLES,
   AUDIO_EPISODES,
@@ -26,6 +30,10 @@ import { ResilientImage } from '../components/ResilientImage';
 import { NewsletterForm } from '../components/NewsletterForm';
 
 interface HomePageProps {
+  articles?: Article[];
+  audioEpisodes?: AudioEpisode[];
+  videos?: VideoEntry[];
+  resources?: ResourceItem[];
   onNavigate: (page: PageId, options?: NavigateOptions) => void;
   onGetJournal: () => void;
   onPlayEpisode: (episode: AudioEpisode) => void;
@@ -48,142 +56,24 @@ function GoldBrushUnderline({ className = '' }: { className?: string }) {
   );
 }
 
-function CompactNewsletterCard() {
-  const [email, setEmail] = useState('');
-  const [consent, setConsent] = useState(false);
-  const [website, setWebsite] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
+export function HomePage({
+  articles,
+  audioEpisodes,
+  videos,
+  resources,
+  onNavigate,
+  onGetJournal,
+  onPlayEpisode,
+}: HomePageProps) {
+  const articleList = articles && articles.length > 0 ? articles : ARTICLES;
+  const audioList = audioEpisodes && audioEpisodes.length > 0 ? audioEpisodes : AUDIO_EPISODES;
+  const videoList = videos && videos.length > 0 ? videos : VIDEO_ENTRIES;
+  const resourceList = resources && resources.length > 0 ? resources : RESOURCES;
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    setSuccess(null);
-
-    if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim())) {
-      setError('Please enter a valid email address.');
-      return;
-    }
-    if (!consent) {
-      setError('Please tick consent to receive emails.');
-      return;
-    }
-
-    setSubmitting(true);
-    try {
-      const response = await fetch('/api/newsletter', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email: email.trim(),
-          consent,
-          website,
-        }),
-      });
-      const data = (await response.json()) as { error?: string; message?: string };
-      if (!response.ok) {
-        setError(data.error || 'Could not subscribe right now.');
-        return;
-      }
-      setSuccess(
-        data.message || 'Subscribed safely. Preview mode does not store emails.'
-      );
-      setEmail('');
-      setConsent(false);
-      setWebsite('');
-    } catch {
-      setError('Unable to reach server right now.');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  return (
-    <div className="bg-[#FAF6EE]/95 backdrop-blur-sm rounded-2xl border border-[#8E9B7F]/80 p-6 sm:p-7 shadow-[0_10px_30px_rgba(43,38,33,0.12)] max-w-[440px] w-full ml-auto">
-      <div className="flex items-center gap-2.5">
-        <Mail className="w-5 h-5 text-[#1F4020] shrink-0" strokeWidth={2} aria-hidden="true" />
-        <h3 className="font-serif text-[23px] font-bold text-[#1F4020] leading-tight">
-          Join A Letter from Vivina
-        </h3>
-      </div>
-      <p className="mt-2 text-[14px] leading-snug text-[#2B2621]">
-        Get a thoughtful reflection, a practical tip and a question to inspire your journey.
-      </p>
-
-      <form onSubmit={handleSubmit} noValidate className="mt-4">
-        {/* Hidden honeypot field */}
-        <div className="sr-only" aria-hidden="true">
-          <label htmlFor="hero-letter-website">Leave empty</label>
-          <input
-            id="hero-letter-website"
-            type="text"
-            tabIndex={-1}
-            autoComplete="off"
-            value={website}
-            onChange={(e) => setWebsite(e.target.value)}
-          />
-        </div>
-
-        <div className="flex flex-col sm:flex-row gap-2.5">
-          <label htmlFor="hero-letter-email" className="sr-only">
-            Your email address
-          </label>
-          <input
-            id="hero-letter-email"
-            type="email"
-            required
-            maxLength={254}
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="Your email address"
-            className="flex-1 h-11 px-4 rounded-lg bg-white border border-[#C9BFA9] text-[14px] text-[#2B2621] placeholder:text-[#756C60] focus:outline-none focus:border-[#1F4020] focus:ring-1 focus:ring-[#1F4020]"
-          />
-          <button
-            type="submit"
-            disabled={submitting}
-            className="h-11 px-5 rounded-lg bg-[#1F4020] hover:bg-[#173218] disabled:opacity-60 text-white text-[14px] font-medium inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
-          >
-            <span>{submitting ? 'Sending...' : 'Subscribe'}</span>
-            <ArrowRight className="w-4 h-4" aria-hidden="true" />
-          </button>
-        </div>
-
-        <label
-          htmlFor="hero-letter-consent"
-          className="mt-2.5 flex items-center gap-2 text-[11px] text-[#4A423A] cursor-pointer select-none"
-        >
-          <input
-            id="hero-letter-consent"
-            type="checkbox"
-            checked={consent}
-            onChange={(e) => setConsent(e.target.checked)}
-            className="h-3.5 w-3.5 accent-[#1F4020] shrink-0"
-          />
-          <span>I agree to receive occasional reflections by email. Never shared.</span>
-        </label>
-
-        {error && (
-          <p role="alert" className="mt-2 text-xs text-[#8B3A2B]">
-            {error}
-          </p>
-        )}
-        {success && (
-          <p role="status" className="mt-2 flex items-start gap-1.5 text-xs text-[#1F4020]">
-            <Check className="w-3.5 h-3.5 mt-0.5 shrink-0" aria-hidden="true" />
-            <span>{success}</span>
-          </p>
-        )}
-      </form>
-    </div>
-  );
-}
-
-export function HomePage({ onNavigate, onGetJournal, onPlayEpisode }: HomePageProps) {
-  const leadArticle = ARTICLES[0];
-  const secondaryArticles = ARTICLES.slice(1, 3);
-  const featuredAudio = AUDIO_EPISODES.slice(0, 3);
-  const featuredVideos = VIDEO_ENTRIES.slice(0, 2);
+  const leadArticle = articleList[0];
+  const secondaryArticles = articleList.slice(1, 3);
+  const featuredAudio = audioList.slice(0, 3);
+  const featuredVideos = videoList.slice(0, 2);
 
   const quickActions = [
     {
@@ -235,6 +125,7 @@ export function HomePage({ onNavigate, onGetJournal, onPlayEpisode }: HomePagePr
             alt="A thoughtful African couple smiling softly while looking upward in warm golden sunlight"
             className="w-full h-full object-cover object-[72%_22%]"
             fallbackTitle="Vivina Reflections"
+            priority
           />
           {/* Deep olive left fade scrim matching reference */}
           <div
@@ -272,7 +163,7 @@ export function HomePage({ onNavigate, onGetJournal, onPlayEpisode }: HomePagePr
               <button
                 type="button"
                 onClick={() => onNavigate('start-here')}
-                className="inline-flex items-center gap-2.5 h-[50px] px-8 rounded-full bg-gradient-to-b from-[#CFA44D] to-[#AC812F] hover:from-[#C19640] hover:to-[#9B7225] text-white text-[15px] font-medium tracking-[0.01em] border border-[#E8CA7E]/70 shadow-[0_6px_20px_rgba(14,22,12,0.38)] transition-all cursor-pointer"
+                className="inline-flex items-center gap-2.5 h-[50px] px-8 rounded-full bg-gradient-to-b from-[#9E7524] to-[#7D5A16] hover:from-[#8C671E] hover:to-[#6C4D12] text-white text-[15px] font-medium tracking-[0.01em] border border-[#E8CA7E]/60 shadow-[0_6px_20px_rgba(14,22,12,0.38)] transition-all cursor-pointer"
               >
                 <span>Start Your Journey</span>
                 <ArrowRight className="w-4 h-4" aria-hidden="true" />
@@ -378,7 +269,7 @@ export function HomePage({ onNavigate, onGetJournal, onPlayEpisode }: HomePagePr
           </div>
 
           <div className="w-full">
-            <CompactNewsletterCard />
+            <NewsletterForm idPrefix="hero-letter" variant="compact" />
           </div>
         </div>
       </section>
@@ -388,7 +279,7 @@ export function HomePage({ onNavigate, onGetJournal, onPlayEpisode }: HomePagePr
         <div className="max-w-7xl mx-auto px-6 lg:px-10 py-20 lg:py-24">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12">
             <div className="max-w-xl">
-              <p className="text-xs tracking-[0.18em] uppercase text-[#9E782C] font-bold mb-3">
+              <p className="text-xs tracking-[0.18em] uppercase text-[#7D5D1E] font-bold mb-3">
                 Visitor Pathways
               </p>
               <h2 className="font-serif text-3xl sm:text-4xl leading-tight text-[#1F4020]">
@@ -414,7 +305,7 @@ export function HomePage({ onNavigate, onGetJournal, onPlayEpisode }: HomePagePr
                 className="group text-left py-7 sm:px-4 border-b border-[#C9AF7A]/40 flex flex-col justify-between gap-4 hover:bg-[#F7F2E7] transition-colors cursor-pointer"
               >
                 <div>
-                  <span className="text-xs tabular-nums tracking-[0.16em] text-[#9E782C]">
+                  <span className="text-xs tabular-nums tracking-[0.16em] text-[#7D5D1E]">
                     {pathway.number}
                   </span>
                   <h3 className="mt-2 font-serif text-[22px] leading-snug text-[#1F4020] group-hover:text-[#566B50] transition-colors">
@@ -438,7 +329,7 @@ export function HomePage({ onNavigate, onGetJournal, onPlayEpisode }: HomePagePr
       <section className="max-w-7xl mx-auto px-6 lg:px-10 py-20 lg:py-24">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12">
           <div>
-            <p className="text-xs tracking-[0.18em] uppercase text-[#9E782C] font-bold mb-3">
+            <p className="text-xs tracking-[0.18em] uppercase text-[#7D5D1E] font-bold mb-3">
               The Blog
             </p>
             <h2 className="font-serif text-3xl sm:text-4xl text-[#1F4020]">
@@ -471,7 +362,7 @@ export function HomePage({ onNavigate, onGetJournal, onPlayEpisode }: HomePagePr
                 />
               </div>
               <div className="pt-6 flex-1 flex flex-col">
-                <div className="flex flex-wrap items-center gap-2 text-xs text-[#9E782C]">
+                <div className="flex flex-wrap items-center gap-2 text-xs text-[#7D5D1E]">
                   <span>{leadArticle.category}</span>
                   <span aria-hidden="true">·</span>
                   <span>{leadArticle.readingTimeMinutes} min read</span>
@@ -509,7 +400,7 @@ export function HomePage({ onNavigate, onGetJournal, onPlayEpisode }: HomePagePr
                     />
                   </div>
                   <div>
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-[#9E782C]">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-[#7D5D1E]">
                       <span>{article.category}</span>
                       <span aria-hidden="true">·</span>
                       <span>{article.readingTimeMinutes} min read</span>
@@ -534,7 +425,7 @@ export function HomePage({ onNavigate, onGetJournal, onPlayEpisode }: HomePagePr
           <div>
             <div className="flex items-end justify-between gap-4 mb-8">
               <div>
-                <p className="text-xs tracking-[0.18em] uppercase text-[#9E782C] font-bold mb-2">
+                <p className="text-xs tracking-[0.18em] uppercase text-[#7D5D1E] font-bold mb-2">
                   Listen
                 </p>
                 <h2 className="font-serif text-3xl text-[#1F4020]">Quiet audio series</h2>
@@ -560,7 +451,7 @@ export function HomePage({ onNavigate, onGetJournal, onPlayEpisode }: HomePagePr
               {featuredAudio.map((episode) => (
                 <div key={episode.id} className="py-4 flex items-start justify-between gap-4">
                   <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-[#9E782C]">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-[#7D5D1E]">
                       <span>{episode.series}</span>
                       <span aria-hidden="true">·</span>
                       <span className="tabular-nums">{episode.durationLabel}</span>
@@ -585,7 +476,7 @@ export function HomePage({ onNavigate, onGetJournal, onPlayEpisode }: HomePagePr
           <div>
             <div className="flex items-end justify-between gap-4 mb-8">
               <div>
-                <p className="text-xs tracking-[0.18em] uppercase text-[#9E782C] font-bold mb-2">
+                <p className="text-xs tracking-[0.18em] uppercase text-[#7D5D1E] font-bold mb-2">
                   Watch
                 </p>
                 <h2 className="font-serif text-3xl text-[#1F4020]">
@@ -626,7 +517,7 @@ export function HomePage({ onNavigate, onGetJournal, onPlayEpisode }: HomePagePr
                       </span>
                     </div>
                     <div className="pt-3.5">
-                      <p className="text-xs text-[#9E782C]">{video.series}</p>
+                      <p className="text-xs text-[#7D5D1E]">{video.series}</p>
                       <h3 className="mt-1 font-serif text-2xl text-[#1F4020] group-hover:text-[#566B50] transition-colors leading-snug">
                         {video.title}
                       </h3>
@@ -651,7 +542,7 @@ export function HomePage({ onNavigate, onGetJournal, onPlayEpisode }: HomePagePr
           </div>
 
           <div className="max-w-xl">
-            <p className="text-xs tracking-[0.18em] uppercase text-[#9E782C] font-bold mb-3">
+            <p className="text-xs tracking-[0.18em] uppercase text-[#7D5D1E] font-bold mb-3">
               Your Journey · Free Companion
             </p>
             <h2 className="font-serif text-3xl sm:text-4xl leading-[1.18] text-[#1F4020]">
@@ -666,7 +557,7 @@ export function HomePage({ onNavigate, onGetJournal, onPlayEpisode }: HomePagePr
               <button
                 type="button"
                 onClick={onGetJournal}
-                className="inline-flex items-center gap-2.5 h-12 px-7 rounded-full bg-gradient-to-b from-[#CCA24D] to-[#AE8230] hover:from-[#BF9541] hover:to-[#9C7326] text-white text-sm font-medium tracking-wide shadow-sm transition-all cursor-pointer"
+                className="inline-flex items-center gap-2.5 h-12 px-7 rounded-full bg-gradient-to-b from-[#9E7524] to-[#7D5A16] hover:from-[#8C671E] hover:to-[#6C4D12] text-white text-sm font-medium tracking-wide shadow-sm transition-all cursor-pointer"
               >
                 <Download className="w-4 h-4" aria-hidden="true" />
                 <span>Download the Free Journal</span>
@@ -688,7 +579,7 @@ export function HomePage({ onNavigate, onGetJournal, onPlayEpisode }: HomePagePr
       <section className="bg-[#FDFBF6] border-y border-[#E6DDC9]">
         <div className="max-w-7xl mx-auto px-6 lg:px-10 py-20 lg:py-24 grid md:grid-cols-2 gap-12 lg:gap-16">
           <div>
-            <p className="text-xs tracking-[0.18em] uppercase text-[#9E782C] font-bold mb-3">
+            <p className="text-xs tracking-[0.18em] uppercase text-[#7D5D1E] font-bold mb-3">
               Curated Resources
             </p>
             <h2 className="font-serif text-3xl text-[#1F4020]">
@@ -699,10 +590,10 @@ export function HomePage({ onNavigate, onGetJournal, onPlayEpisode }: HomePagePr
               calm index—with no clutter or rushed recommendations.
             </p>
             <ul className="mt-6 divide-y divide-[#E6DDC9] border-t border-[#E6DDC9]">
-              {RESOURCES.slice(0, 3).map((item) => (
+              {resourceList.slice(0, 3).map((item) => (
                 <li key={item.id} className="py-3.5 flex items-baseline justify-between gap-4">
                   <span className="font-serif text-xl text-[#1F4020]">{item.title}</span>
-                  <span className="text-xs text-[#9E782C] whitespace-nowrap shrink-0">
+                  <span className="text-xs text-[#7D5D1E] whitespace-nowrap shrink-0">
                     {item.type}
                   </span>
                 </li>
@@ -720,7 +611,7 @@ export function HomePage({ onNavigate, onGetJournal, onPlayEpisode }: HomePagePr
 
           <div className="bg-[#F7F2E7] rounded-2xl border border-[#C9AF7A]/70 p-8 sm:p-10 flex flex-col justify-between">
             <div>
-              <p className="text-xs tracking-[0.18em] uppercase text-[#9E782C] font-bold mb-3">
+              <p className="text-xs tracking-[0.18em] uppercase text-[#7D5D1E] font-bold mb-3">
                 Find Support
               </p>
               <h2 className="font-serif text-3xl text-[#1F4020]">
@@ -752,7 +643,7 @@ export function HomePage({ onNavigate, onGetJournal, onPlayEpisode }: HomePagePr
       {/* 9. FULL NEWSLETTER BAND */}
       <section className="max-w-5xl mx-auto px-6 lg:px-10 py-20">
         <div className="text-center max-w-2xl mx-auto mb-10">
-          <p className="text-xs tracking-[0.18em] uppercase text-[#9E782C] font-bold mb-3">
+          <p className="text-xs tracking-[0.18em] uppercase text-[#7D5D1E] font-bold mb-3">
             Quiet Letters
           </p>
           <h2 className="font-serif text-3xl sm:text-4xl text-[#1F4020]">

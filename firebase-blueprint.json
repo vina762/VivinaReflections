@@ -1,0 +1,610 @@
+{
+  "entities": {
+    "AdminMember": {
+      "title": "AdminMember",
+      "description": "Explicitly authorised administrator allowed to manage Vivina Reflections content and private records.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 254,
+          "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$"
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["owner", "admin"]
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "addedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "displayName", "role", "notes", "addedByUid", "createdAt", "updatedAt"]
+    },
+    "Article": {
+      "title": "Article",
+      "description": "Editorial reflection article published in The Blog.",
+      "type": "object",
+      "properties": {
+        "slug": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 200
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "Understanding Yourself",
+            "Healing and Recovery",
+            "Relationships",
+            "Life Decisions",
+            "Starting Again",
+            "Personal Growth",
+            "Emotional Wellbeing",
+            "Life's Difficult Truths"
+          ]
+        },
+        "excerpt": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 500
+        },
+        "body": {
+          "type": "array",
+          "description": "1 to 50 paragraphs of reflection text."
+        },
+        "pullQuote": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "readingTimeMinutes": {
+          "type": "integer",
+          "description": "Estimated reading time between 1 and 120 minutes."
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "pattern": "^(|https://[^\\s]+|/src/assets/[^\\s]+|/assets/[^\\s]+)$"
+        },
+        "featured": {
+          "type": "boolean"
+        },
+        "pathwayIds": {
+          "type": "array",
+          "description": "Up to 8 linked Start Here pathway IDs."
+        },
+        "publishedLabel": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "isSample": {
+          "type": "boolean"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "published"]
+        },
+        "authorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "slug",
+        "title",
+        "category",
+        "excerpt",
+        "body",
+        "pullQuote",
+        "readingTimeMinutes",
+        "imageUrl",
+        "featured",
+        "pathwayIds",
+        "publishedLabel",
+        "isSample",
+        "status",
+        "authorUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AudioEpisode": {
+      "title": "AudioEpisode",
+      "description": "Audio reflection episode in the Listen library.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 200
+        },
+        "series": {
+          "type": "string",
+          "enum": [
+            "Conversations with Vivina",
+            "Whispers to the Wounded",
+            "Letters Never Sent",
+            "Quiet Truths",
+            "Unshackle Within",
+            "Grace for Today"
+          ]
+        },
+        "episodeNumber": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "description": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 600
+        },
+        "transcriptSummary": {
+          "type": "string",
+          "maxLength": 2500
+        },
+        "durationSeconds": {
+          "type": "integer"
+        },
+        "durationLabel": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "audioUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "pattern": "^(|https://[^\\s]+)$"
+        },
+        "featured": {
+          "type": "boolean"
+        },
+        "pathwayIds": {
+          "type": "array"
+        },
+        "isSample": {
+          "type": "boolean"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "published"]
+        },
+        "authorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "title",
+        "series",
+        "episodeNumber",
+        "description",
+        "transcriptSummary",
+        "durationSeconds",
+        "durationLabel",
+        "audioUrl",
+        "featured",
+        "pathwayIds",
+        "isSample",
+        "status",
+        "authorUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "VideoEntry": {
+      "title": "VideoEntry",
+      "description": "Video entry in the Watch library supporting verified YouTube IDs.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 200
+        },
+        "series": {
+          "type": "string",
+          "enum": [
+            "Illustrated Life Stories",
+            "Deep Reflections",
+            "Conversations with Vivina",
+            "Short Reflections",
+            "Special Series"
+          ]
+        },
+        "description": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 600
+        },
+        "youtubeId": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^(|[a-zA-Z0-9_\\-]{11})$"
+        },
+        "durationLabel": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "pattern": "^(|https://[^\\s]+|/src/assets/[^\\s]+|/assets/[^\\s]+)$"
+        },
+        "featured": {
+          "type": "boolean"
+        },
+        "pathwayIds": {
+          "type": "array"
+        },
+        "isSample": {
+          "type": "boolean"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "published"]
+        },
+        "authorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "title",
+        "series",
+        "description",
+        "youtubeId",
+        "durationLabel",
+        "imageUrl",
+        "featured",
+        "pathwayIds",
+        "isSample",
+        "status",
+        "authorUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ResourceItem": {
+      "title": "ResourceItem",
+      "description": "Curated book, course, tool, audio, video, or support resource entry.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 200
+        },
+        "type": {
+          "type": "string",
+          "enum": ["Books", "Courses", "Tools", "Audio", "Video", "Support Organisations"]
+        },
+        "description": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 600
+        },
+        "availabilityLabel": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "isFree": {
+          "type": "boolean"
+        },
+        "pathwayIds": {
+          "type": "array"
+        },
+        "externalUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "pattern": "^(|https://[^\\s]+)$"
+        },
+        "pendingVerification": {
+          "type": "boolean"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "published"]
+        },
+        "authorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "title",
+        "type",
+        "description",
+        "availabilityLabel",
+        "isFree",
+        "pathwayIds",
+        "externalUrl",
+        "pendingVerification",
+        "status",
+        "authorUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SupportEntry": {
+      "title": "SupportEntry",
+      "description": "Support directory organisation record. Public visibility requires verified == true.",
+      "type": "object",
+      "properties": {
+        "organisation": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "country": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "Crisis & Emotional Support",
+            "Grief & Loss Support",
+            "Family & Relationship Support",
+            "Community & Practical Support",
+            "Youth & Helpline Services"
+          ]
+        },
+        "telephone": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "whatsapp": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 254,
+          "pattern": "^(|[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,})$"
+        },
+        "website": {
+          "type": "string",
+          "maxLength": 500,
+          "pattern": "^(|https://[^\\s]+)$"
+        },
+        "operatingHours": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "eligibility": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "tollFree": {
+          "type": "string",
+          "enum": ["yes", "no", "unknown"]
+        },
+        "lastVerifiedDate": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "verified": {
+          "type": "boolean"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "organisation",
+        "country",
+        "category",
+        "telephone",
+        "whatsapp",
+        "email",
+        "website",
+        "operatingHours",
+        "eligibility",
+        "tollFree",
+        "lastVerifiedDate",
+        "verified",
+        "notes",
+        "updatedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ContactEnquiry": {
+      "title": "ContactEnquiry",
+      "description": "Private contact enquiry submitted by a visitor. Write-only publicly; readable only by admins.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 254,
+          "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$"
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "message": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 4000
+        },
+        "consent": {
+          "type": "boolean"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["new", "reviewed", "archived"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["name", "email", "subject", "message", "consent", "status", "createdAt", "updatedAt"]
+    },
+    "NewsletterSubscriber": {
+      "title": "NewsletterSubscriber",
+      "description": "Private newsletter subscription record. Write-only publicly; readable only by admins.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 254,
+          "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$"
+        },
+        "consent": {
+          "type": "boolean"
+        },
+        "source": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "status": {
+          "type": "string",
+          "enum": ["subscribed", "unsubscribed"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["name", "email", "consent", "source", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminMember" },
+      "description": "Explicitly authorised administrator UIDs. Only the bootstrapped verified owner may mutate."
+    },
+    "/articles/{articleId}": {
+      "schema": { "$ref": "#/entities/Article" },
+      "description": "Blog articles. Public read requires status == 'published'. Admin read/write all."
+    },
+    "/audio_episodes/{episodeId}": {
+      "schema": { "$ref": "#/entities/AudioEpisode" },
+      "description": "Audio library entries. Public read requires status == 'published'. Admin read/write all."
+    },
+    "/videos/{videoId}": {
+      "schema": { "$ref": "#/entities/VideoEntry" },
+      "description": "Video library entries. Public read requires status == 'published'. Admin read/write all."
+    },
+    "/resources/{resourceId}": {
+      "schema": { "$ref": "#/entities/ResourceItem" },
+      "description": "Curated resource entries. Public read requires status == 'published'. Admin read/write all."
+    },
+    "/support_directory/{entryId}": {
+      "schema": { "$ref": "#/entities/SupportEntry" },
+      "description": "Support organisations. Public read strictly requires verified == true. Admin read/write all."
+    },
+    "/enquiries/{enquiryId}": {
+      "schema": { "$ref": "#/entities/ContactEnquiry" },
+      "description": "Private contact enquiries. Public create with strict validation only; admin read/update/delete."
+    },
+    "/newsletter_subscribers/{subscriberId}": {
+      "schema": { "$ref": "#/entities/NewsletterSubscriber" },
+      "description": "Private newsletter subscriptions. Public create with strict validation only; admin read/update/delete."
+    }
+  }
+}

@@ -3,8 +3,10 @@ import { ChevronDown, ChevronUp, Pause, Play } from 'lucide-react';
 import type { AudioEpisode } from '../types';
 import { AUDIO_EPISODES, AUDIO_SERIES, IMAGES } from '../data/content';
 import { ResilientImage } from '../components/ResilientImage';
+import { FilterBar } from '../components/FilterBar';
 
 interface ListenPageProps {
+  episodes?: AudioEpisode[];
   initialSeries?: string;
   activeEpisodeId?: string | null;
   isPlaying: boolean;
@@ -12,13 +14,15 @@ interface ListenPageProps {
 }
 
 export function ListenPage({
+  episodes,
   initialSeries,
   activeEpisodeId,
   isPlaying,
   onPlayEpisode,
 }: ListenPageProps) {
+  const episodeList = episodes && episodes.length > 0 ? episodes : AUDIO_EPISODES;
   const [selectedSeries, setSelectedSeries] = useState<string>(initialSeries || 'All');
-  const [expandedId, setExpandedId] = useState<string | null>(AUDIO_EPISODES[0].id);
+  const [expandedId, setExpandedId] = useState<string | null>(episodeList[0]?.id ?? null);
 
   useEffect(() => {
     if (initialSeries) setSelectedSeries(initialSeries);
@@ -27,9 +31,9 @@ export function ListenPage({
   const filtered = useMemo(
     () =>
       selectedSeries === 'All'
-        ? AUDIO_EPISODES
-        : AUDIO_EPISODES.filter((ep) => ep.series === selectedSeries),
-    [selectedSeries]
+        ? episodeList
+        : episodeList.filter((ep) => ep.series === selectedSeries),
+    [episodeList, selectedSeries]
   );
 
   return (
@@ -56,25 +60,13 @@ export function ListenPage({
         </div>
       </header>
 
-      {/* Series Filter */}
-      <div className="py-8 border-b border-[#554B43]/12 flex flex-wrap gap-2" role="group" aria-label="Filter audio by series">
-        {['All', ...AUDIO_SERIES].map((series) => {
-          const active = selectedSeries === series;
-          return (
-            <button
-              key={series}
-              type="button"
-              onClick={() => setSelectedSeries(series)}
-              className={`px-3.5 py-2 text-xs tracking-wide transition-colors cursor-pointer whitespace-nowrap shrink-0 border ${
-                active
-                  ? 'bg-[#596B55] text-white border-[#596B55]'
-                  : 'bg-white text-[#554B43] border-[#554B43]/15 hover:border-[#596B55]/50 hover:text-[#362F2A]'
-              }`}
-            >
-              {series}
-            </button>
-          );
-        })}
+      <div className="py-8 border-b border-[#C9AF7A]/40">
+        <FilterBar
+          ariaLabel="Filter audio by series"
+          options={['All', ...AUDIO_SERIES]}
+          selected={selectedSeries}
+          onSelect={setSelectedSeries}
+        />
       </div>
 
       {/* Episode List */}

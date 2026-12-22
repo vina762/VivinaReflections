@@ -1,16 +1,29 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, ArrowRight, Search } from 'lucide-react';
-import type { NavigateOptions, PageId } from '../types';
+import type { Article, AudioEpisode, NavigateOptions, PageId } from '../types';
 import { ARTICLES, AUDIO_EPISODES, BLOG_CATEGORIES } from '../data/content';
 import { ResilientImage } from '../components/ResilientImage';
+import { FilterBar } from '../components/FilterBar';
 
 interface BlogPageProps {
+  articles?: Article[];
+  audioEpisodes?: AudioEpisode[];
   initialCategory?: string;
   initialArticleId?: string;
+  onArticleChange?: (articleId: string | null) => void;
   onNavigate: (page: PageId, options?: NavigateOptions) => void;
 }
 
-export function BlogPage({ initialCategory, initialArticleId, onNavigate }: BlogPageProps) {
+export function BlogPage({
+  articles,
+  audioEpisodes,
+  initialCategory,
+  initialArticleId,
+  onArticleChange,
+  onNavigate,
+}: BlogPageProps) {
+  const articleList = articles && articles.length > 0 ? articles : ARTICLES;
+  const audioList = audioEpisodes && audioEpisodes.length > 0 ? audioEpisodes : AUDIO_EPISODES;
   const [selectedCategory, setSelectedCategory] = useState<string>(initialCategory || 'All');
   const [searchQuery, setSearchQuery] = useState('');
   const [activeArticleId, setActiveArticleId] = useState<string | null>(initialArticleId || null);
@@ -23,19 +36,23 @@ export function BlogPage({ initialCategory, initialArticleId, onNavigate }: Blog
   }, [initialCategory]);
 
   useEffect(() => {
-    if (initialArticleId) {
-      setActiveArticleId(initialArticleId);
-    }
+    setActiveArticleId(initialArticleId || null);
   }, [initialArticleId]);
 
+  const selectArticle = (articleId: string | null) => {
+    setActiveArticleId(articleId);
+    onArticleChange?.(articleId);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const activeArticle = useMemo(
-    () => ARTICLES.find((a) => a.id === activeArticleId) || null,
-    [activeArticleId]
+    () => articleList.find((a) => a.id === activeArticleId) || null,
+    [articleList, activeArticleId]
   );
 
   const filteredArticles = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return ARTICLES.filter((article) => {
+    return articleList.filter((article) => {
       const matchesCat = selectedCategory === 'All' || article.category === selectedCategory;
       const matchesQuery =
         !q ||
@@ -45,18 +62,18 @@ export function BlogPage({ initialCategory, initialArticleId, onNavigate }: Blog
         article.body.some((p) => p.toLowerCase().includes(q));
       return matchesCat && matchesQuery;
     });
-  }, [selectedCategory, searchQuery]);
+  }, [articleList, selectedCategory, searchQuery]);
 
   // Article Reader View
   if (activeArticle) {
-    const relatedArticles = ARTICLES.filter(
+    const relatedArticles = articleList.filter(
       (a) =>
         a.id !== activeArticle.id &&
         (a.category === activeArticle.category ||
           a.pathwayIds.some((pid) => activeArticle.pathwayIds.includes(pid)))
     ).slice(0, 3);
 
-    const relatedAudio = AUDIO_EPISODES.filter((ep) =>
+    const relatedAudio = audioList.filter((ep) =>
       ep.pathwayIds.some((pid) => activeArticle.pathwayIds.includes(pid))
     ).slice(0, 2);
 
@@ -64,8 +81,8 @@ export function BlogPage({ initialCategory, initialArticleId, onNavigate }: Blog
       <article className="max-w-4xl mx-auto px-6 lg:px-10 py-14 lg:py-20">
         <button
           type="button"
-          onClick={() => setActiveArticleId(null)}
-          className="inline-flex items-center gap-2 text-sm text-[#596B55] hover:text-[#362F2A] mb-10 cursor-pointer transition-colors"
+          onClick={() => selectArticle(null)}
+          className="inline-flex items-center gap-2 text-sm text-[#566B50] hover:text-[#1F4020] mb-10 cursor-pointer transition-colors"
         >
           <ArrowLeft className="w-4 h-4" aria-hidden="true" />
           <span>Back to The Blog</span>
@@ -123,10 +140,7 @@ export function BlogPage({ initialCategory, initialArticleId, onNavigate }: Blog
               <button
                 key={item.id}
                 type="button"
-                onClick={() => {
-                  setActiveArticleId(item.id);
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
+                onClick={() => selectArticle(item.id)}
                 className="text-left group cursor-pointer border-t border-[#554B43]/15 pt-5"
               >
                 <p className="text-xs text-[#876E44]">{item.category}</p>
@@ -193,25 +207,12 @@ export function BlogPage({ initialCategory, initialArticleId, onNavigate }: Blog
           />
         </div>
 
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Filter articles by category">
-          {['All', ...BLOG_CATEGORIES].map((cat) => {
-            const active = selectedCategory === cat;
-            return (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => setSelectedCategory(cat)}
-                className={`px-3.5 py-2 text-xs tracking-wide transition-colors cursor-pointer whitespace-nowrap shrink-0 border ${
-                  active
-                    ? 'bg-[#596B55] text-white border-[#596B55]'
-                    : 'bg-white text-[#554B43] border-[#554B43]/15 hover:border-[#596B55]/50 hover:text-[#362F2A]'
-                }`}
-              >
-                {cat}
-              </button>
-            );
-          })}
-        </div>
+        <FilterBar
+          ariaLabel="Filter articles by category"
+          options={['All', ...BLOG_CATEGORIES]}
+          selected={selectedCategory}
+          onSelect={setSelectedCategory}
+        />
       </div>
 
       {/* Results */}
@@ -238,10 +239,7 @@ export function BlogPage({ initialCategory, initialArticleId, onNavigate }: Blog
             <article key={article.id} className="group flex flex-col border-b border-[#554B43]/15 pb-8">
               <button
                 type="button"
-                onClick={() => {
-                  setActiveArticleId(article.id);
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
+                onClick={() => selectArticle(article.id)}
                 className="text-left flex flex-col h-full cursor-pointer"
               >
                 <div className="aspect-[4/3] overflow-hidden bg-[#E8E0D2] mb-5">

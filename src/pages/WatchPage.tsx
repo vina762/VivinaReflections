@@ -3,35 +3,42 @@ import { Play } from 'lucide-react';
 import { VIDEO_ENTRIES, VIDEO_SERIES } from '../data/content';
 import type { VideoEntry } from '../types';
 import { ResilientImage } from '../components/ResilientImage';
+import { FilterBar } from '../components/FilterBar';
+import { safeYouTubeId } from '../utils/url';
 
 interface WatchPageProps {
+  videos?: VideoEntry[];
   initialSeries?: string;
 }
 
-const SAFE_YT_ID = /^[a-zA-Z0-9_-]{11}$/;
-
-export function WatchPage({ initialSeries }: WatchPageProps) {
+export function WatchPage({ videos, initialSeries }: WatchPageProps) {
+  const videoList = videos && videos.length > 0 ? videos : VIDEO_ENTRIES;
   const [selectedSeries, setSelectedSeries] = useState<string>(initialSeries || 'All');
-  const [featuredVideo, setFeaturedVideo] = useState<VideoEntry>(VIDEO_ENTRIES[0]);
+  const [featuredVideo, setFeaturedVideo] = useState<VideoEntry>(videoList[0]);
+
+  useEffect(() => {
+    if (videoList.length > 0 && !videoList.some((v) => v.id === featuredVideo?.id)) {
+      setFeaturedVideo(videoList[0]);
+    }
+  }, [videoList, featuredVideo?.id]);
 
   useEffect(() => {
     if (initialSeries) {
       setSelectedSeries(initialSeries);
-      const firstMatch = VIDEO_ENTRIES.find((v) => v.series === initialSeries);
+      const firstMatch = videoList.find((v) => v.series === initialSeries);
       if (firstMatch) setFeaturedVideo(firstMatch);
     }
-  }, [initialSeries]);
+  }, [initialSeries, videoList]);
 
   const filtered = useMemo(
     () =>
       selectedSeries === 'All'
-        ? VIDEO_ENTRIES
-        : VIDEO_ENTRIES.filter((v) => v.series === selectedSeries),
-    [selectedSeries]
+        ? videoList
+        : videoList.filter((v) => v.series === selectedSeries),
+    [videoList, selectedSeries]
   );
 
-  const hasValidYouTube =
-    typeof featuredVideo.youtubeId === 'string' && SAFE_YT_ID.test(featuredVideo.youtubeId);
+  const verifiedYouTubeId = safeYouTubeId(featuredVideo.youtubeId);
 
   return (
     <div className="max-w-7xl mx-auto px-6 lg:px-10 py-14 lg:py-20">
@@ -50,9 +57,9 @@ export function WatchPage({ initialSeries }: WatchPageProps) {
       {/* Active Theater Player */}
       <section className="py-12 border-b border-[#554B43]/15 grid lg:grid-cols-[1.5fr_1fr] gap-8 lg:gap-12 items-start">
         <div className="aspect-video bg-[#362F2A] overflow-hidden relative border border-[#554B43]/15">
-          {hasValidYouTube ? (
+          {verifiedYouTubeId ? (
             <iframe
-              src={`https://www.youtube-nocookie.com/embed/${featuredVideo.youtubeId}`}
+              src={`https://www.youtube-nocookie.com/embed/${verifiedYouTubeId}`}
               title={featuredVideo.title}
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
               allowFullScreen
@@ -101,25 +108,13 @@ export function WatchPage({ initialSeries }: WatchPageProps) {
         </div>
       </section>
 
-      {/* Series Filter */}
-      <div className="py-8 border-b border-[#554B43]/12 flex flex-wrap gap-2" role="group" aria-label="Filter videos by series">
-        {['All', ...VIDEO_SERIES].map((series) => {
-          const active = selectedSeries === series;
-          return (
-            <button
-              key={series}
-              type="button"
-              onClick={() => setSelectedSeries(series)}
-              className={`px-3.5 py-2 text-xs tracking-wide transition-colors cursor-pointer whitespace-nowrap shrink-0 border ${
-                active
-                  ? 'bg-[#596B55] text-white border-[#596B55]'
-                  : 'bg-white text-[#554B43] border-[#554B43]/15 hover:border-[#596B55]/50 hover:text-[#362F2A]'
-              }`}
-            >
-              {series}
-            </button>
-          );
-        })}
+      <div className="py-8 border-b border-[#C9AF7A]/40">
+        <FilterBar
+          ariaLabel="Filter videos by series"
+          options={['All', ...VIDEO_SERIES]}
+          selected={selectedSeries}
+          onSelect={setSelectedSeries}
+        />
       </div>
 
       {/* Video Grid */}

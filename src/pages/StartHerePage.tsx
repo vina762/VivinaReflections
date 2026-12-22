@@ -81,7 +81,7 @@ export function StartHerePage({ initialPathwayId, onNavigate }: StartHerePagePro
         </div>
 
         {/* Active Pathway Connected Guide */}
-        <aside className="bg-white border border-[#554B43]/15 p-8 sm:p-10 lg:sticky lg:top-24">
+        <section aria-label={`Selected pathway: ${active.title}`} className="bg-white rounded-2xl border border-[#C9AF7A]/60 p-8 sm:p-10 lg:sticky lg:top-24">
           <p className="text-xs tabular-nums tracking-[0.18em] uppercase text-[#876E44]">
             Pathway {active.number} · {active.shortLabel}
           </p>
@@ -188,7 +188,7 @@ export function StartHerePage({ initialPathwayId, onNavigate }: StartHerePagePro
               )}
             </div>
           </div>
-        </aside>
+        </section>
       </div>
     </div>
   );

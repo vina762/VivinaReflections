@@ -9,7 +9,8 @@ export type PageId =
   | 'resources'
   | 'about'
   | 'contact'
-  | 'admin';
+  | 'admin'
+  | 'not-found';
 
 export type BlogCategory =
   | 'Understanding Yourself'
@@ -155,5 +156,6 @@ export interface SupportEntry {
 export interface NavigateOptions {
   filter?: string;
   articleId?: string;
+  slug?: string;
   pathwayId?: string;
 }

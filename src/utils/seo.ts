@@ -1,4 +1,4 @@
-import type { PageId } from '../types';
+import type { Article, PageId } from '../types';
 
 const PAGE_SEO: Record<PageId, { title: string; description: string }> = {
   home: {
@@ -55,22 +55,76 @@ const PAGE_SEO: Record<PageId, { title: string; description: string }> = {
     title: 'Administrator Access — Vivina Reflections',
     description: 'Private administrator area protected by authentication and database security rules.',
   },
+  'not-found': {
+    title: 'Page Not Found — Vivina Reflections',
+    description: 'The requested page could not be found on Vivina Reflections.',
+  },
 };
 
-export function applyPageSeo(page: PageId): void {
-  const entry = PAGE_SEO[page] || PAGE_SEO.home;
-  document.title = entry.title;
+function setMetaTag(selector: string, content: string): void {
+  const el = document.querySelector(selector);
+  if (el) {
+    el.setAttribute('content', content);
+  }
+}
 
-  const setMeta = (selector: string, content: string) => {
-    const el = document.querySelector(selector);
-    if (el) {
-      el.setAttribute('content', content);
-    }
-  };
+function setCanonical(url: string): void {
+  let link = document.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
+  if (!link) {
+    link = document.createElement('link');
+    link.rel = 'canonical';
+    document.head.appendChild(link);
+  }
+  link.href = url;
+}
 
-  setMeta('meta[name="description"]', entry.description);
-  setMeta('meta[property="og:title"]', entry.title);
-  setMeta('meta[property="og:description"]', entry.description);
-  setMeta('meta[name="twitter:title"]', entry.title);
-  setMeta('meta[name="twitter:description"]', entry.description);
+function setStructuredData(article?: Article): void {
+  const id = 'vivina-dynamic-ld';
+  let script = document.getElementById(id) as HTMLScriptElement | null;
+  if (!article) {
+    if (script) script.remove();
+    return;
+  }
+  if (!script) {
+    script = document.createElement('script');
+    script.id = id;
+    script.type = 'application/ld+json';
+    document.head.appendChild(script);
+  }
+  script.textContent = JSON.stringify({
+    '@context': 'https://schema.org',
+    '@type': 'Article',
+    headline: article.title,
+    description: article.excerpt,
+    articleSection: article.category,
+    publisher: {
+      '@type': 'Organization',
+      name: 'Vivina Reflections',
+    },
+  });
+}
+
+export function applyPageSeo(page: PageId, article?: Article): void {
+  const fallback = PAGE_SEO[page] || PAGE_SEO.home;
+  const title = article ? `${article.title} — Vivina Reflections` : fallback.title;
+  const description = article ? article.excerpt : fallback.description;
+  const canonicalUrl = `${window.location.origin}${window.location.pathname}`;
+
+  document.title = title;
+  setMetaTag('meta[name="description"]', description);
+  setMetaTag('meta[property="og:title"]', title);
+  setMetaTag('meta[property="og:description"]', description);
+  setMetaTag('meta[name="twitter:title"]', title);
+  setMetaTag('meta[name="twitter:description"]', description);
+  setCanonical(canonicalUrl);
+
+  let ogUrl = document.querySelector('meta[property="og:url"]') as HTMLMetaElement | null;
+  if (!ogUrl) {
+    ogUrl = document.createElement('meta');
+    ogUrl.setAttribute('property', 'og:url');
+    document.head.appendChild(ogUrl);
+  }
+  ogUrl.setAttribute('content', canonicalUrl);
+
+  setStructuredData(article);
 }

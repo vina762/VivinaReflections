@@ -1,0 +1,719 @@
+import { useState, type FormEvent } from 'react';
+import { Check, Edit3, Plus, Trash2, X } from 'lucide-react';
+import type {
+  AudioSeries,
+  BlogCategory,
+  ResourceType,
+  VideoSeries,
+} from '../../types';
+import {
+  deleteArticle,
+  deleteAudioEpisode,
+  deleteResourceItem,
+  deleteSupportEntry,
+  deleteVideoEntry,
+  saveArticle,
+  saveAudioEpisode,
+  saveResourceItem,
+  saveSupportEntry,
+  saveVideoEntry,
+  type PublishStatus,
+  type StoredArticle,
+  type StoredAudioEpisode,
+  type StoredResourceItem,
+  type StoredSupportEntry,
+  type StoredVideoEntry,
+} from '../../firebase/contentService';
+import {
+  VALID_AUDIO_SERIES,
+  VALID_BLOG_CATEGORIES,
+  VALID_RESOURCE_TYPES,
+  VALID_SUPPORT_CATEGORIES,
+  VALID_VIDEO_SERIES,
+  validateSupportVerification,
+} from '../../firebase/validators';
+
+const inputCls =
+  'w-full h-10 px-3 rounded-lg bg-[#FAF6EE] border border-[#C9BFA9] text-sm text-[#2B2621] focus:outline-none focus:border-[#566B50]';
+const textareaCls =
+  'w-full p-3 rounded-lg bg-[#FAF6EE] border border-[#C9BFA9] text-sm text-[#2B2621] focus:outline-none focus:border-[#566B50] resize-y';
+const labelCls = 'block text-xs font-medium text-[#4A423A] mb-1';
+const btnPrimary =
+  'inline-flex items-center gap-1.5 h-9 px-4 rounded-lg bg-[#1F4020] hover:bg-[#173218] text-white text-xs font-medium transition-colors cursor-pointer disabled:opacity-60';
+const btnGhost =
+  'inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-[#C9AF7A]/70 text-[#2B2621] hover:bg-[#F7F2E7] text-xs font-medium transition-colors cursor-pointer';
+
+interface CommonProps {
+  adminUid: string;
+  onChanged: () => Promise<void>;
+  onFeedback: (msg: string, isError?: boolean) => void;
+}
+
+// -----------------------------------------------------------------------------
+// 1. Articles Manager
+// -----------------------------------------------------------------------------
+export function ArticlesManager({
+  adminUid,
+  items,
+  onChanged,
+  onFeedback,
+}: CommonProps & { items: StoredArticle[] }) {
+  const [editing, setEditing] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [title, setTitle] = useState('');
+  const [slug, setSlug] = useState('');
+  const [category, setCategory] = useState<BlogCategory>('Healing and Recovery');
+  const [excerpt, setExcerpt] = useState('');
+  const [bodyText, setBodyText] = useState('');
+  const [pullQuote, setPullQuote] = useState('');
+  const [readingTimeMinutes, setReadingTimeMinutes] = useState(5);
+  const [imageUrl, setImageUrl] = useState('');
+  const [publishedLabel, setPublishedLabel] = useState('Published reflection');
+  const [featured, setFeatured] = useState(false);
+  const [status, setStatus] = useState<PublishStatus>('draft');
+
+  const resetForm = () => {
+    setEditing(null);
+    setTitle('');
+    setSlug('');
+    setCategory('Healing and Recovery');
+    setExcerpt('');
+    setBodyText('');
+    setPullQuote('');
+    setReadingTimeMinutes(5);
+    setImageUrl('');
+    setPublishedLabel('Published reflection');
+    setFeatured(false);
+    setStatus('draft');
+  };
+
+  const startEdit = (item: StoredArticle) => {
+    setEditing(item.id);
+    setTitle(item.title);
+    setSlug(item.slug);
+    setCategory(item.category);
+    setExcerpt(item.excerpt);
+    setBodyText(item.body.join('\n\n'));
+    setPullQuote(item.pullQuote || '');
+    setReadingTimeMinutes(item.readingTimeMinutes);
+    setImageUrl(item.imageUrl || '');
+    setPublishedLabel(item.publishedLabel);
+    setFeatured(item.featured);
+    setStatus(item.status);
+  };
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (title.trim().length < 2 || excerpt.trim().length < 2 || !bodyText.trim()) {
+      onFeedback('Title, excerpt, and at least one paragraph are required.', true);
+      return;
+    }
+    setSaving(true);
+    try {
+      await saveArticle(adminUid, {
+        id: editing && editing !== 'new' ? editing : undefined,
+        title,
+        slug: slug || title,
+        category,
+        excerpt,
+        body: bodyText.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean),
+        pullQuote,
+        readingTimeMinutes,
+        imageUrl,
+        publishedLabel,
+        featured,
+        pathwayIds: [],
+        isSample: false,
+        status,
+      });
+      await onChanged();
+      onFeedback('Article saved successfully.');
+      resetForm();
+    } catch {
+      onFeedback('Could not save article. Check field lengths and permissions.', true);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between gap-4">
+        <h2 className="font-serif text-2xl text-[#1F4020]">Blog Articles ({items.length})</h2>
+        {editing === null && (
+          <button type="button" onClick={() => setEditing('new')} className={btnPrimary}>
+            <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>New article</span>
+          </button>
+        )}
+      </div>
+
+      {editing !== null && (
+        <form onSubmit={handleSubmit} className="bg-white rounded-xl border border-[#C9AF7A]/70 p-6 space-y-4">
+          <div className="flex items-center justify-between">
+            <h3 className="font-serif text-xl text-[#1F4020]">
+              {editing === 'new' ? 'Create article' : 'Edit article'}
+            </h3>
+            <button type="button" onClick={resetForm} className={btnGhost}>
+              <X className="w-3.5 h-3.5" aria-hidden="true" /> Cancel
+            </button>
+          </div>
+          <div className="grid sm:grid-cols-2 gap-4">
+            <div>
+              <label className={labelCls}>Title *</label>
+              <input className={inputCls} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} required />
+            </div>
+            <div>
+              <label className={labelCls}>Slug (optional)</label>
+              <input className={inputCls} value={slug} onChange={(e) => setSlug(e.target.value)} maxLength={120} placeholder="auto-from-title" />
+            </div>
+            <div>
+              <label className={labelCls}>Category</label>
+              <select className={inputCls} value={category} onChange={(e) => setCategory(e.target.value as BlogCategory)}>
+                {VALID_BLOG_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className={labelCls}>Status</label>
+              <select className={inputCls} value={status} onChange={(e) => setStatus(e.target.value as PublishStatus)}>
+                <option value="draft">Draft (private)</option>
+                <option value="published">Published (public)</option>
+              </select>
+            </div>
+            <div>
+              <label className={labelCls}>Image URL (https:// or /src/assets/...)</label>
+              <input className={inputCls} value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} maxLength={500} />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className={labelCls}>Read mins</label>
+                <input type="number" min={1} max={120} className={inputCls} value={readingTimeMinutes} onChange={(e) => setReadingTimeMinutes(Number(e.target.value) || 4)} />
+              </div>
+              <div>
+                <label className={labelCls}>Label</label>
+                <input className={inputCls} value={publishedLabel} onChange={(e) => setPublishedLabel(e.target.value)} maxLength={80} />
+              </div>
+            </div>
+          </div>
+          <div>
+            <label className={labelCls}>Excerpt *</label>
+            <textarea rows={2} className={textareaCls} value={excerpt} onChange={(e) => setExcerpt(e.target.value)} maxLength={500} required />
+          </div>
+          <div>
+            <label className={labelCls}>Body paragraphs (separate with blank line) *</label>
+            <textarea rows={6} className={textareaCls} value={bodyText} onChange={(e) => setBodyText(e.target.value)} required />
+          </div>
+          <div>
+            <label className={labelCls}>Pull quote (optional)</label>
+            <input className={inputCls} value={pullQuote} onChange={(e) => setPullQuote(e.target.value)} maxLength={400} />
+          </div>
+          <label className="flex items-center gap-2 text-xs text-[#2B2621]">
+            <input type="checkbox" checked={featured} onChange={(e) => setFeatured(e.target.checked)} className="accent-[#1F4020]" />
+            Mark as featured reflection
+          </label>
+          <div className="flex gap-3">
+            <button type="submit" disabled={saving} className={btnPrimary}>
+              <Check className="w-3.5 h-3.5" aria-hidden="true" /> {saving ? 'Saving...' : 'Save article'}
+            </button>
+          </div>
+        </form>
+      )}
+
+      <div className="divide-y divide-[#E6DDC9] bg-white rounded-xl border border-[#C9AF7A]/60">
+        {items.length === 0 && (
+          <p className="p-6 text-sm text-[#4A423A]">No articles stored in Firestore yet.</p>
+        )}
+        {items.map((item) => (
+          <div key={item.id} className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-xs text-[#7D5D1E]">
+                {item.status === 'published' ? 'Published' : 'Draft (private)'} · {item.category}
+              </p>
+              <h3 className="font-serif text-xl text-[#1F4020] truncate">{item.title}</h3>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button type="button" onClick={() => startEdit(item)} className={btnGhost}>
+                <Edit3 className="w-3.5 h-3.5" aria-hidden="true" /> Edit
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  await deleteArticle(item.id);
+                  await onChanged();
+                  onFeedback('Article deleted.');
+                }}
+                className={btnGhost}
+                aria-label={`Delete ${item.title}`}
+              >
+                <Trash2 className="w-3.5 h-3.5 text-[#8B3A2B]" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// -----------------------------------------------------------------------------
+// 2. Audio Manager
+// -----------------------------------------------------------------------------
+export function AudioManager({
+  adminUid,
+  items,
+  onChanged,
+  onFeedback,
+}: CommonProps & { items: StoredAudioEpisode[] }) {
+  const [editing, setEditing] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [title, setTitle] = useState('');
+  const [series, setSeries] = useState<AudioSeries>('Conversations with Vivina');
+  const [episodeNumber, setEpisodeNumber] = useState('Episode 01');
+  const [description, setDescription] = useState('');
+  const [transcriptSummary, setTranscriptSummary] = useState('');
+  const [durationSeconds, setDurationSeconds] = useState(300);
+  const [durationLabel, setDurationLabel] = useState('05:00');
+  const [audioUrl, setAudioUrl] = useState('');
+  const [status, setStatus] = useState<PublishStatus>('draft');
+
+  const resetForm = () => {
+    setEditing(null);
+    setTitle('');
+    setSeries('Conversations with Vivina');
+    setEpisodeNumber('Episode 01');
+    setDescription('');
+    setTranscriptSummary('');
+    setDurationSeconds(300);
+    setDurationLabel('05:00');
+    setAudioUrl('');
+    setStatus('draft');
+  };
+
+  const startEdit = (item: StoredAudioEpisode) => {
+    setEditing(item.id);
+    setTitle(item.title);
+    setSeries(item.series);
+    setEpisodeNumber(item.episodeNumber);
+    setDescription(item.description);
+    setTranscriptSummary(item.transcriptSummary);
+    setDurationSeconds(item.durationSeconds);
+    setDurationLabel(item.durationLabel);
+    setAudioUrl(item.audioUrl || '');
+    setStatus(item.status);
+  };
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (title.trim().length < 2 || description.trim().length < 2) {
+      onFeedback('Title and description are required.', true);
+      return;
+    }
+    setSaving(true);
+    try {
+      await saveAudioEpisode(adminUid, {
+        id: editing && editing !== 'new' ? editing : undefined,
+        title,
+        series,
+        episodeNumber,
+        description,
+        transcriptSummary,
+        durationSeconds,
+        durationLabel,
+        audioUrl,
+        featured: false,
+        pathwayIds: [],
+        isSample: false,
+        status,
+      });
+      await onChanged();
+      onFeedback('Audio episode saved.');
+      resetForm();
+    } catch {
+      onFeedback('Could not save audio episode. Audio URL must start with https:// or be blank.', true);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between gap-4">
+        <h2 className="font-serif text-2xl text-[#1F4020]">Audio Episodes ({items.length})</h2>
+        {editing === null && (
+          <button type="button" onClick={() => setEditing('new')} className={btnPrimary}>
+            <Plus className="w-3.5 h-3.5" aria-hidden="true" /> New episode
+          </button>
+        )}
+      </div>
+
+      {editing !== null && (
+        <form onSubmit={handleSubmit} className="bg-white rounded-xl border border-[#C9AF7A]/70 p-6 space-y-4">
+          <div className="flex items-center justify-between">
+            <h3 className="font-serif text-xl text-[#1F4020]">{editing === 'new' ? 'Create audio episode' : 'Edit audio episode'}</h3>
+            <button type="button" onClick={resetForm} className={btnGhost}><X className="w-3.5 h-3.5" /> Cancel</button>
+          </div>
+          <div className="grid sm:grid-cols-2 gap-4">
+            <div><label className={labelCls}>Title *</label><input className={inputCls} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} required /></div>
+            <div><label className={labelCls}>Series</label><select className={inputCls} value={series} onChange={(e) => setSeries(e.target.value as AudioSeries)}>{VALID_AUDIO_SERIES.map((s) => <option key={s} value={s}>{s}</option>)}</select></div>
+            <div><label className={labelCls}>Episode number</label><input className={inputCls} value={episodeNumber} onChange={(e) => setEpisodeNumber(e.target.value)} maxLength={40} /></div>
+            <div><label className={labelCls}>Status</label><select className={inputCls} value={status} onChange={(e) => setStatus(e.target.value as PublishStatus)}><option value="draft">Draft (private)</option><option value="published">Published (public)</option></select></div>
+            <div><label className={labelCls}>Duration label</label><input className={inputCls} value={durationLabel} onChange={(e) => setDurationLabel(e.target.value)} maxLength={20} placeholder="08:30" /></div>
+            <div><label className={labelCls}>Duration seconds</label><input type="number" min={0} max={14400} className={inputCls} value={durationSeconds} onChange={(e) => setDurationSeconds(Number(e.target.value) || 0)} /></div>
+          </div>
+          <div><label className={labelCls}>HTTPS audio URL (optional)</label><input className={inputCls} value={audioUrl} onChange={(e) => setAudioUrl(e.target.value)} maxLength={500} placeholder="https://..." /></div>
+          <div><label className={labelCls}>Description *</label><textarea rows={2} className={textareaCls} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={600} required /></div>
+          <div><label className={labelCls}>Episode notes / transcript summary</label><textarea rows={3} className={textareaCls} value={transcriptSummary} onChange={(e) => setTranscriptSummary(e.target.value)} maxLength={2500} /></div>
+          <button type="submit" disabled={saving} className={btnPrimary}><Check className="w-3.5 h-3.5" /> {saving ? 'Saving...' : 'Save episode'}</button>
+        </form>
+      )}
+
+      <div className="divide-y divide-[#E6DDC9] bg-white rounded-xl border border-[#C9AF7A]/60">
+        {items.length === 0 && <p className="p-6 text-sm text-[#4A423A]">No audio episodes stored in Firestore yet.</p>}
+        {items.map((item) => (
+          <div key={item.id} className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-xs text-[#7D5D1E]">{item.status === 'published' ? 'Published' : 'Draft'} · {item.series} · {item.durationLabel}</p>
+              <h3 className="font-serif text-xl text-[#1F4020] truncate">{item.title}</h3>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button type="button" onClick={() => startEdit(item)} className={btnGhost}><Edit3 className="w-3.5 h-3.5" /> Edit</button>
+              <button type="button" onClick={async () => { await deleteAudioEpisode(item.id); await onChanged(); onFeedback('Audio episode deleted.'); }} className={btnGhost} aria-label={`Delete ${item.title}`}><Trash2 className="w-3.5 h-3.5 text-[#8B3A2B]" /></button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// -----------------------------------------------------------------------------
+// 3. Videos Manager
+// -----------------------------------------------------------------------------
+export function VideosManager({
+  adminUid,
+  items,
+  onChanged,
+  onFeedback,
+}: CommonProps & { items: StoredVideoEntry[] }) {
+  const [editing, setEditing] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [title, setTitle] = useState('');
+  const [series, setSeries] = useState<VideoSeries>('Illustrated Life Stories');
+  const [description, setDescription] = useState('');
+  const [youtubeId, setYoutubeId] = useState('');
+  const [durationLabel, setDurationLabel] = useState('08:00');
+  const [imageUrl, setImageUrl] = useState('');
+  const [status, setStatus] = useState<PublishStatus>('draft');
+
+  const resetForm = () => {
+    setEditing(null); setTitle(''); setSeries('Illustrated Life Stories'); setDescription('');
+    setYoutubeId(''); setDurationLabel('08:00'); setImageUrl(''); setStatus('draft');
+  };
+
+  const startEdit = (item: StoredVideoEntry) => {
+    setEditing(item.id); setTitle(item.title); setSeries(item.series); setDescription(item.description);
+    setYoutubeId(item.youtubeId || ''); setDurationLabel(item.durationLabel); setImageUrl(item.imageUrl || ''); setStatus(item.status);
+  };
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (title.trim().length < 2 || description.trim().length < 2) {
+      onFeedback('Title and description are required.', true); return;
+    }
+    setSaving(true);
+    try {
+      await saveVideoEntry(adminUid, {
+        id: editing && editing !== 'new' ? editing : undefined,
+        title, series, description, youtubeId, durationLabel, imageUrl,
+        featured: false, pathwayIds: [], isSample: false, status,
+      });
+      await onChanged();
+      onFeedback('Video saved.');
+      resetForm();
+    } catch {
+      onFeedback('Could not save video. Check YouTube ID and image URL.', true);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between gap-4">
+        <h2 className="font-serif text-2xl text-[#1F4020]">Videos ({items.length})</h2>
+        {editing === null && (
+          <button type="button" onClick={() => setEditing('new')} className={btnPrimary}><Plus className="w-3.5 h-3.5" /> New video</button>
+        )}
+      </div>
+
+      {editing !== null && (
+        <form onSubmit={handleSubmit} className="bg-white rounded-xl border border-[#C9AF7A]/70 p-6 space-y-4">
+          <div className="flex items-center justify-between">
+            <h3 className="font-serif text-xl text-[#1F4020]">{editing === 'new' ? 'Create video' : 'Edit video'}</h3>
+            <button type="button" onClick={resetForm} className={btnGhost}><X className="w-3.5 h-3.5" /> Cancel</button>
+          </div>
+          <div className="grid sm:grid-cols-2 gap-4">
+            <div><label className={labelCls}>Title *</label><input className={inputCls} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} required /></div>
+            <div><label className={labelCls}>Series</label><select className={inputCls} value={series} onChange={(e) => setSeries(e.target.value as VideoSeries)}>{VALID_VIDEO_SERIES.map((s) => <option key={s} value={s}>{s}</option>)}</select></div>
+            <div><label className={labelCls}>YouTube ID or URL (optional)</label><input className={inputCls} value={youtubeId} onChange={(e) => setYoutubeId(e.target.value)} maxLength={100} placeholder="dQw4w9WgXcQ" /></div>
+            <div><label className={labelCls}>Status</label><select className={inputCls} value={status} onChange={(e) => setStatus(e.target.value as PublishStatus)}><option value="draft">Draft (private)</option><option value="published">Published (public)</option></select></div>
+            <div><label className={labelCls}>Duration label</label><input className={inputCls} value={durationLabel} onChange={(e) => setDurationLabel(e.target.value)} maxLength={20} /></div>
+            <div><label className={labelCls}>Thumbnail URL (optional)</label><input className={inputCls} value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} maxLength={500} /></div>
+          </div>
+          <div><label className={labelCls}>Description *</label><textarea rows={2} className={textareaCls} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={600} required /></div>
+          <button type="submit" disabled={saving} className={btnPrimary}><Check className="w-3.5 h-3.5" /> {saving ? 'Saving...' : 'Save video'}</button>
+        </form>
+      )}
+
+      <div className="divide-y divide-[#E6DDC9] bg-white rounded-xl border border-[#C9AF7A]/60">
+        {items.length === 0 && <p className="p-6 text-sm text-[#4A423A]">No videos stored in Firestore yet.</p>}
+        {items.map((item) => (
+          <div key={item.id} className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-xs text-[#7D5D1E]">{item.status === 'published' ? 'Published' : 'Draft'} · {item.series} · {item.durationLabel}</p>
+              <h3 className="font-serif text-xl text-[#1F4020] truncate">{item.title}</h3>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button type="button" onClick={() => startEdit(item)} className={btnGhost}><Edit3 className="w-3.5 h-3.5" /> Edit</button>
+              <button type="button" onClick={async () => { await deleteVideoEntry(item.id); await onChanged(); onFeedback('Video deleted.'); }} className={btnGhost} aria-label={`Delete ${item.title}`}><Trash2 className="w-3.5 h-3.5 text-[#8B3A2B]" /></button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// -----------------------------------------------------------------------------
+// 4. Resources Manager
+// -----------------------------------------------------------------------------
+export function ResourcesManager({
+  adminUid,
+  items,
+  onChanged,
+  onFeedback,
+}: CommonProps & { items: StoredResourceItem[] }) {
+  const [editing, setEditing] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [title, setTitle] = useState('');
+  const [type, setType] = useState<ResourceType>('Books');
+  const [description, setDescription] = useState('');
+  const [availabilityLabel, setAvailabilityLabel] = useState('Free resource');
+  const [externalUrl, setExternalUrl] = useState('');
+  const [isFree, setIsFree] = useState(true);
+  const [pendingVerification, setPendingVerification] = useState(false);
+  const [status, setStatus] = useState<PublishStatus>('draft');
+
+  const resetForm = () => {
+    setEditing(null); setTitle(''); setType('Books'); setDescription('');
+    setAvailabilityLabel('Free resource'); setExternalUrl(''); setIsFree(true);
+    setPendingVerification(false); setStatus('draft');
+  };
+
+  const startEdit = (item: StoredResourceItem) => {
+    setEditing(item.id); setTitle(item.title); setType(item.type); setDescription(item.description);
+    setAvailabilityLabel(item.availabilityLabel); setExternalUrl(item.externalUrl || '');
+    setIsFree(item.isFree); setPendingVerification(item.pendingVerification); setStatus(item.status);
+  };
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (title.trim().length < 2 || description.trim().length < 2) {
+      onFeedback('Title and description are required.', true); return;
+    }
+    setSaving(true);
+    try {
+      await saveResourceItem(adminUid, {
+        id: editing && editing !== 'new' ? editing : undefined,
+        title, type, description, availabilityLabel, externalUrl,
+        isFree, pendingVerification, pathwayIds: [], status,
+      });
+      await onChanged();
+      onFeedback('Resource saved.');
+      resetForm();
+    } catch {
+      onFeedback('Could not save resource. External URL must start with https:// or be blank.', true);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between gap-4">
+        <h2 className="font-serif text-2xl text-[#1F4020]">Resources ({items.length})</h2>
+        {editing === null && (
+          <button type="button" onClick={() => setEditing('new')} className={btnPrimary}><Plus className="w-3.5 h-3.5" /> New resource</button>
+        )}
+      </div>
+
+      {editing !== null && (
+        <form onSubmit={handleSubmit} className="bg-white rounded-xl border border-[#C9AF7A]/70 p-6 space-y-4">
+          <div className="flex items-center justify-between">
+            <h3 className="font-serif text-xl text-[#1F4020]">{editing === 'new' ? 'Create resource' : 'Edit resource'}</h3>
+            <button type="button" onClick={resetForm} className={btnGhost}><X className="w-3.5 h-3.5" /> Cancel</button>
+          </div>
+          <div className="grid sm:grid-cols-2 gap-4">
+            <div><label className={labelCls}>Title *</label><input className={inputCls} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} required /></div>
+            <div><label className={labelCls}>Type</label><select className={inputCls} value={type} onChange={(e) => setType(e.target.value as ResourceType)}>{VALID_RESOURCE_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}</select></div>
+            <div><label className={labelCls}>Availability label</label><input className={inputCls} value={availabilityLabel} onChange={(e) => setAvailabilityLabel(e.target.value)} maxLength={80} /></div>
+            <div><label className={labelCls}>Status</label><select className={inputCls} value={status} onChange={(e) => setStatus(e.target.value as PublishStatus)}><option value="draft">Draft (private)</option><option value="published">Published (public)</option></select></div>
+          </div>
+          <div><label className={labelCls}>Verified HTTPS external URL (optional)</label><input className={inputCls} value={externalUrl} onChange={(e) => setExternalUrl(e.target.value)} maxLength={500} placeholder="https://..." /></div>
+          <div><label className={labelCls}>Description *</label><textarea rows={2} className={textareaCls} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={600} required /></div>
+          <div className="flex flex-wrap gap-6 text-xs text-[#2B2621]">
+            <label className="flex items-center gap-2"><input type="checkbox" checked={isFree} onChange={(e) => setIsFree(e.target.checked)} className="accent-[#1F4020]" /> Free resource</label>
+            <label className="flex items-center gap-2"><input type="checkbox" checked={pendingVerification} onChange={(e) => setPendingVerification(e.target.checked)} className="accent-[#1F4020]" /> Pending verification</label>
+          </div>
+          <button type="submit" disabled={saving} className={btnPrimary}><Check className="w-3.5 h-3.5" /> {saving ? 'Saving...' : 'Save resource'}</button>
+        </form>
+      )}
+
+      <div className="divide-y divide-[#E6DDC9] bg-white rounded-xl border border-[#C9AF7A]/60">
+        {items.length === 0 && <p className="p-6 text-sm text-[#4A423A]">No resources stored in Firestore yet.</p>}
+        {items.map((item) => (
+          <div key={item.id} className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-xs text-[#7D5D1E]">{item.status === 'published' ? 'Published' : 'Draft'} · {item.type}</p>
+              <h3 className="font-serif text-xl text-[#1F4020] truncate">{item.title}</h3>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button type="button" onClick={() => startEdit(item)} className={btnGhost}><Edit3 className="w-3.5 h-3.5" /> Edit</button>
+              <button type="button" onClick={async () => { await deleteResourceItem(item.id); await onChanged(); onFeedback('Resource deleted.'); }} className={btnGhost} aria-label={`Delete ${item.title}`}><Trash2 className="w-3.5 h-3.5 text-[#8B3A2B]" /></button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// -----------------------------------------------------------------------------
+// 5. Support Directory Manager (strictly forbids verifying empty entries)
+// -----------------------------------------------------------------------------
+export function SupportManager({
+  adminUid,
+  items,
+  onChanged,
+  onFeedback,
+}: CommonProps & { items: StoredSupportEntry[] }) {
+  const [editing, setEditing] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [organisation, setOrganisation] = useState('');
+  const [country, setCountry] = useState('Kenya');
+  const [category, setCategory] = useState<string>(VALID_SUPPORT_CATEGORIES[0]);
+  const [telephone, setTelephone] = useState('');
+  const [whatsapp, setWhatsapp] = useState('');
+  const [email, setEmail] = useState('');
+  const [website, setWebsite] = useState('');
+  const [operatingHours, setOperatingHours] = useState('');
+  const [eligibility, setEligibility] = useState('');
+  const [tollFree, setTollFree] = useState<boolean | null>(null);
+  const [lastVerifiedDate, setLastVerifiedDate] = useState('');
+  const [verified, setVerified] = useState(false);
+  const [notes, setNotes] = useState('');
+
+  const resetForm = () => {
+    setEditing(null); setOrganisation(''); setCountry('Kenya'); setCategory(VALID_SUPPORT_CATEGORIES[0]);
+    setTelephone(''); setWhatsapp(''); setEmail(''); setWebsite(''); setOperatingHours('');
+    setEligibility(''); setTollFree(null); setLastVerifiedDate(''); setVerified(false); setNotes('');
+  };
+
+  const startEdit = (item: StoredSupportEntry) => {
+    setEditing(item.id); setOrganisation(item.organisation); setCountry(item.country); setCategory(item.category);
+    setTelephone(item.telephone); setWhatsapp(item.whatsapp); setEmail(item.email); setWebsite(item.website);
+    setOperatingHours(item.operatingHours); setEligibility(item.eligibility); setTollFree(item.tollFree);
+    setLastVerifiedDate(item.lastVerifiedDate); setVerified(item.verified); setNotes(item.notes);
+  };
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    const errMsg = validateSupportVerification({
+      organisation, telephone, whatsapp, email, website, lastVerifiedDate, verified,
+    });
+    if (errMsg) {
+      onFeedback(errMsg, true);
+      return;
+    }
+    setSaving(true);
+    try {
+      await saveSupportEntry(adminUid, {
+        id: editing && editing !== 'new' ? editing : undefined,
+        organisation, country, category, telephone, whatsapp, email, website,
+        operatingHours, eligibility, tollFree, lastVerifiedDate, verified, notes,
+      });
+      await onChanged();
+      onFeedback(verified ? 'Verified support organisation published.' : 'Draft support entry saved privately.');
+      resetForm();
+    } catch {
+      onFeedback('Could not save support entry. Ensure verified entries include organisation, date, and contact details.', true);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between gap-4">
+        <div>
+          <h2 className="font-serif text-2xl text-[#1F4020]">Support Directory ({items.length})</h2>
+          <p className="text-xs text-[#4A423A]">Only entries marked Verified with an organisation, date, and contact method appear publicly.</p>
+        </div>
+        {editing === null && (
+          <button type="button" onClick={() => setEditing('new')} className={btnPrimary}><Plus className="w-3.5 h-3.5" /> Add entry</button>
+        )}
+      </div>
+
+      {editing !== null && (
+        <form onSubmit={handleSubmit} className="bg-white rounded-xl border border-[#C9AF7A]/70 p-6 space-y-4">
+          <div className="flex items-center justify-between">
+            <h3 className="font-serif text-xl text-[#1F4020]">{editing === 'new' ? 'Add support organisation' : 'Edit support organisation'}</h3>
+            <button type="button" onClick={resetForm} className={btnGhost}><X className="w-3.5 h-3.5" /> Cancel</button>
+          </div>
+          <div className="grid sm:grid-cols-2 gap-4">
+            <div><label className={labelCls}>Organisation name</label><input className={inputCls} value={organisation} onChange={(e) => setOrganisation(e.target.value)} maxLength={200} /></div>
+            <div><label className={labelCls}>Country</label><input className={inputCls} value={country} onChange={(e) => setCountry(e.target.value)} maxLength={80} required /></div>
+            <div><label className={labelCls}>Category</label><select className={inputCls} value={category} onChange={(e) => setCategory(e.target.value)}>{VALID_SUPPORT_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}</select></div>
+            <div><label className={labelCls}>Telephone</label><input className={inputCls} value={telephone} onChange={(e) => setTelephone(e.target.value)} maxLength={60} /></div>
+            <div><label className={labelCls}>WhatsApp</label><input className={inputCls} value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} maxLength={60} /></div>
+            <div><label className={labelCls}>Email</label><input type="email" className={inputCls} value={email} onChange={(e) => setEmail(e.target.value)} maxLength={254} /></div>
+            <div><label className={labelCls}>Official Website (https://...)</label><input className={inputCls} value={website} onChange={(e) => setWebsite(e.target.value)} maxLength={500} placeholder="https://..." /></div>
+            <div><label className={labelCls}>Operating hours</label><input className={inputCls} value={operatingHours} onChange={(e) => setOperatingHours(e.target.value)} maxLength={200} /></div>
+            <div><label className={labelCls}>Eligibility</label><input className={inputCls} value={eligibility} onChange={(e) => setEligibility(e.target.value)} maxLength={300} /></div>
+            <div>
+              <label className={labelCls}>Toll-free status</label>
+              <select className={inputCls} value={tollFree === true ? 'yes' : tollFree === false ? 'no' : 'unknown'} onChange={(e) => setTollFree(e.target.value === 'yes' ? true : e.target.value === 'no' ? false : null)}>
+                <option value="unknown">Not confirmed</option>
+                <option value="yes">Toll-free</option>
+                <option value="no">Standard charges may apply</option>
+              </select>
+            </div>
+            <div><label className={labelCls}>Last verified date</label><input className={inputCls} value={lastVerifiedDate} onChange={(e) => setLastVerifiedDate(e.target.value)} maxLength={40} placeholder="YYYY-MM-DD" /></div>
+          </div>
+          <div><label className={labelCls}>Notes</label><textarea rows={2} className={textareaCls} value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={600} /></div>
+          <label className="flex items-center gap-2 text-xs font-medium text-[#1F4020]">
+            <input type="checkbox" checked={verified} onChange={(e) => setVerified(e.target.checked)} className="accent-[#1F4020]" />
+            I have directly verified this organisation&apos;s details and approve public display.
+          </label>
+          <button type="submit" disabled={saving} className={btnPrimary}><Check className="w-3.5 h-3.5" /> {saving ? 'Saving...' : 'Save support entry'}</button>
+        </form>
+      )}
+
+      <div className="divide-y divide-[#E6DDC9] bg-white rounded-xl border border-[#C9AF7A]/60">
+        {items.length === 0 && <p className="p-6 text-sm text-[#4A423A]">No support entries recorded yet. No unverified numbers are published.</p>}
+        {items.map((item) => (
+          <div key={item.id} className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-xs text-[#7D5D1E]">{item.verified ? 'Verified (public)' : 'Unverified draft (private)'} · {item.country} · {item.category}</p>
+              <h3 className="font-serif text-xl text-[#1F4020] truncate">{item.organisation || 'Unnamed draft entry'}</h3>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button type="button" onClick={() => startEdit(item)} className={btnGhost}><Edit3 className="w-3.5 h-3.5" /> Edit</button>
+              <button type="button" onClick={async () => { await deleteSupportEntry(item.id); await onChanged(); onFeedback('Support entry deleted.'); }} className={btnGhost} aria-label={`Delete ${item.organisation || 'entry'}`}><Trash2 className="w-3.5 h-3.5 text-[#8B3A2B]" /></button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

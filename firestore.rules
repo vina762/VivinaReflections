@@ -1,0 +1,578 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Hardened Helpers
+    // Evaluation order: Auth -> Static Validation -> Relational DB lookup
+    // -------------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwnerAdmin() {
+      return isVerifiedUser()
+        && request.auth.token.email == 'vmahumu77@gmail.com';
+    }
+
+    function isAdmin() {
+      return isOwnerAdmin()
+        || (isVerifiedUser()
+          && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isValidEmail(val) {
+      return val is string
+        && val.size() >= 5
+        && val.size() <= 254
+        && val.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$');
+    }
+
+    function isOptionalEmail(val) {
+      return val is string
+        && val.size() <= 254
+        && (val == '' || val.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$'));
+    }
+
+    function isOptionalHttpsUrl(val) {
+      return val is string
+        && val.size() <= 500
+        && (val == '' || val.matches('^https://[^\\s]+$'));
+    }
+
+    function isOptionalImageUrl(val) {
+      return val is string
+        && val.size() <= 500
+        && (val == ''
+          || val.matches('^https://[^\\s]+$')
+          || val.matches('^/src/assets/[^\\s]+$')
+          || val.matches('^/assets/[^\\s]+$'));
+    }
+
+    function isOptionalYouTubeId(val) {
+      return val is string
+        && val.size() <= 20
+        && (val == '' || val.matches('^[a-zA-Z0-9_\\-]{11}$'));
+    }
+
+    function isValidPathwayIds(val) {
+      return val is list
+        && val.size() <= 8
+        && (val.size() == 0 || (val[0] is string && val[0].size() <= 60));
+    }
+
+    function isValidBlogCategory(val) {
+      return val in [
+        'Understanding Yourself',
+        'Healing and Recovery',
+        'Relationships',
+        'Life Decisions',
+        'Starting Again',
+        'Personal Growth',
+        'Emotional Wellbeing',
+        "Life's Difficult Truths"
+      ];
+    }
+
+    function isValidAudioSeries(val) {
+      return val in [
+        'Conversations with Vivina',
+        'Whispers to the Wounded',
+        'Letters Never Sent',
+        'Quiet Truths',
+        'Unshackle Within',
+        'Grace for Today'
+      ];
+    }
+
+    function isValidVideoSeries(val) {
+      return val in [
+        'Illustrated Life Stories',
+        'Deep Reflections',
+        'Conversations with Vivina',
+        'Short Reflections',
+        'Special Series'
+      ];
+    }
+
+    function isValidResourceType(val) {
+      return val in [
+        'Books',
+        'Courses',
+        'Tools',
+        'Audio',
+        'Video',
+        'Support Organisations'
+      ];
+    }
+
+    function isValidSupportCategory(val) {
+      return val in [
+        'Crisis & Emotional Support',
+        'Grief & Loss Support',
+        'Family & Relationship Support',
+        'Community & Practical Support',
+        'Youth & Helpline Services'
+      ];
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints (shared by create & update)
+    // -------------------------------------------------------------------------
+    function isValidAdminMember(data) {
+      return isValidEmail(data.email)
+        && data.displayName is string && data.displayName.size() <= 120
+        && data.role in ['owner', 'admin']
+        && data.notes is string && data.notes.size() <= 300
+        && isValidId(data.addedByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidArticle(data) {
+      return data.slug is string
+          && data.slug.size() >= 2 && data.slug.size() <= 120
+          && data.slug.matches('^[a-z0-9]+(?:-[a-z0-9]+)*$')
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 200
+        && isValidBlogCategory(data.category)
+        && data.excerpt is string && data.excerpt.size() >= 2 && data.excerpt.size() <= 500
+        && data.body is list && data.body.size() >= 1 && data.body.size() <= 50
+          && data.body[0] is string && data.body[0].size() <= 4000
+        && data.pullQuote is string && data.pullQuote.size() <= 400
+        && data.readingTimeMinutes is int
+          && data.readingTimeMinutes >= 1 && data.readingTimeMinutes <= 120
+        && isOptionalImageUrl(data.imageUrl)
+        && data.featured is bool
+        && isValidPathwayIds(data.pathwayIds)
+        && data.publishedLabel is string && data.publishedLabel.size() <= 80
+        && data.isSample is bool
+        && data.status in ['draft', 'published']
+        && isValidId(data.authorUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAudioEpisode(data) {
+      return data.title is string && data.title.size() >= 2 && data.title.size() <= 200
+        && isValidAudioSeries(data.series)
+        && data.episodeNumber is string && data.episodeNumber.size() <= 40
+        && data.description is string && data.description.size() >= 2 && data.description.size() <= 600
+        && data.transcriptSummary is string && data.transcriptSummary.size() <= 2500
+        && data.durationSeconds is int
+          && data.durationSeconds >= 0 && data.durationSeconds <= 14400
+        && data.durationLabel is string && data.durationLabel.size() <= 20
+        && isOptionalHttpsUrl(data.audioUrl)
+        && data.featured is bool
+        && isValidPathwayIds(data.pathwayIds)
+        && data.isSample is bool
+        && data.status in ['draft', 'published']
+        && isValidId(data.authorUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVideoEntry(data) {
+      return data.title is string && data.title.size() >= 2 && data.title.size() <= 200
+        && isValidVideoSeries(data.series)
+        && data.description is string && data.description.size() >= 2 && data.description.size() <= 600
+        && isOptionalYouTubeId(data.youtubeId)
+        && data.durationLabel is string && data.durationLabel.size() <= 20
+        && isOptionalImageUrl(data.imageUrl)
+        && data.featured is bool
+        && isValidPathwayIds(data.pathwayIds)
+        && data.isSample is bool
+        && data.status in ['draft', 'published']
+        && isValidId(data.authorUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidResourceItem(data) {
+      return data.title is string && data.title.size() >= 2 && data.title.size() <= 200
+        && isValidResourceType(data.type)
+        && data.description is string && data.description.size() >= 2 && data.description.size() <= 600
+        && data.availabilityLabel is string && data.availabilityLabel.size() <= 80
+        && data.isFree is bool
+        && isValidPathwayIds(data.pathwayIds)
+        && isOptionalHttpsUrl(data.externalUrl)
+        && data.pendingVerification is bool
+        && data.status in ['draft', 'published']
+        && isValidId(data.authorUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSupportEntry(data) {
+      return data.organisation is string && data.organisation.size() <= 200
+        && data.country is string && data.country.size() >= 2 && data.country.size() <= 80
+        && isValidSupportCategory(data.category)
+        && data.telephone is string && data.telephone.size() <= 60
+        && data.whatsapp is string && data.whatsapp.size() <= 60
+        && isOptionalEmail(data.email)
+        && isOptionalHttpsUrl(data.website)
+        && data.operatingHours is string && data.operatingHours.size() <= 200
+        && data.eligibility is string && data.eligibility.size() <= 300
+        && data.tollFree in ['yes', 'no', 'unknown']
+        && data.lastVerifiedDate is string && data.lastVerifiedDate.size() <= 40
+        && data.verified is bool
+        && (data.verified == false || (
+          data.organisation.size() >= 2
+          && data.lastVerifiedDate.size() >= 4
+          && (data.telephone.size() >= 3
+            || data.whatsapp.size() >= 5
+            || data.email.size() >= 5
+            || data.website.size() >= 10)
+        ))
+        && data.notes is string && data.notes.size() <= 600
+        && isValidId(data.updatedByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidContactEnquiry(data) {
+      return data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && isValidEmail(data.email)
+        && data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 160
+        && data.message is string && data.message.size() >= 10 && data.message.size() <= 4000
+        && data.consent is bool
+        && data.status in ['new', 'reviewed', 'archived']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNewsletterSubscriber(data) {
+      return data.name is string && data.name.size() <= 120
+        && isValidEmail(data.email)
+        && data.consent is bool
+        && data.source is string && data.source.size() <= 60
+        && data.status in ['subscribed', 'unsubscribed']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // /admins/{adminUid} — Explicit allowlist; only verified owner mutates
+    // -------------------------------------------------------------------------
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid)
+        && isVerifiedUser()
+        && (request.auth.uid == adminUid || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(adminUid)
+        && isOwnerAdmin()
+        && isValidAdminMember(incoming())
+        && incoming().keys().hasAll([
+          'email', 'displayName', 'role', 'notes', 'addedByUid', 'createdAt', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'email', 'displayName', 'role', 'notes', 'addedByUid', 'createdAt', 'updatedAt'
+        ])
+        && incoming().addedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(adminUid)
+        && isOwnerAdmin()
+        && isValidAdminMember(incoming())
+        && incoming().addedByUid == existing().addedByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'email', 'displayName', 'role', 'notes', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(adminUid) && isOwnerAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // /articles/{articleId} — Published public, drafts private to admins
+    // -------------------------------------------------------------------------
+    match /articles/{articleId} {
+      allow get: if isValidId(articleId)
+        && (existing().status == 'published' || isAdmin());
+      allow list: if existing().status == 'published' || isAdmin();
+
+      allow create: if isValidId(articleId)
+        && isAdmin()
+        && isValidArticle(incoming())
+        && incoming().keys().hasAll([
+          'slug', 'title', 'category', 'excerpt', 'body', 'pullQuote',
+          'readingTimeMinutes', 'imageUrl', 'featured', 'pathwayIds',
+          'publishedLabel', 'isSample', 'status', 'authorUid', 'createdAt', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'slug', 'title', 'category', 'excerpt', 'body', 'pullQuote',
+          'readingTimeMinutes', 'imageUrl', 'featured', 'pathwayIds',
+          'publishedLabel', 'isSample', 'status', 'authorUid', 'createdAt', 'updatedAt'
+        ])
+        && incoming().authorUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(articleId)
+        && isValidArticle(incoming())
+        && isAdmin()
+        && incoming().authorUid == existing().authorUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'slug', 'title', 'category', 'excerpt', 'body', 'pullQuote',
+          'readingTimeMinutes', 'imageUrl', 'featured', 'pathwayIds',
+          'publishedLabel', 'isSample', 'status', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(articleId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // /audio_episodes/{episodeId}
+    // -------------------------------------------------------------------------
+    match /audio_episodes/{episodeId} {
+      allow get: if isValidId(episodeId)
+        && (existing().status == 'published' || isAdmin());
+      allow list: if existing().status == 'published' || isAdmin();
+
+      allow create: if isValidId(episodeId)
+        && isAdmin()
+        && isValidAudioEpisode(incoming())
+        && incoming().keys().hasAll([
+          'title', 'series', 'episodeNumber', 'description', 'transcriptSummary',
+          'durationSeconds', 'durationLabel', 'audioUrl', 'featured', 'pathwayIds',
+          'isSample', 'status', 'authorUid', 'createdAt', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'title', 'series', 'episodeNumber', 'description', 'transcriptSummary',
+          'durationSeconds', 'durationLabel', 'audioUrl', 'featured', 'pathwayIds',
+          'isSample', 'status', 'authorUid', 'createdAt', 'updatedAt'
+        ])
+        && incoming().authorUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(episodeId)
+        && isValidAudioEpisode(incoming())
+        && isAdmin()
+        && incoming().authorUid == existing().authorUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'series', 'episodeNumber', 'description', 'transcriptSummary',
+          'durationSeconds', 'durationLabel', 'audioUrl', 'featured', 'pathwayIds',
+          'isSample', 'status', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(episodeId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // /videos/{videoId}
+    // -------------------------------------------------------------------------
+    match /videos/{videoId} {
+      allow get: if isValidId(videoId)
+        && (existing().status == 'published' || isAdmin());
+      allow list: if existing().status == 'published' || isAdmin();
+
+      allow create: if isValidId(videoId)
+        && isAdmin()
+        && isValidVideoEntry(incoming())
+        && incoming().keys().hasAll([
+          'title', 'series', 'description', 'youtubeId', 'durationLabel',
+          'imageUrl', 'featured', 'pathwayIds', 'isSample', 'status',
+          'authorUid', 'createdAt', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'title', 'series', 'description', 'youtubeId', 'durationLabel',
+          'imageUrl', 'featured', 'pathwayIds', 'isSample', 'status',
+          'authorUid', 'createdAt', 'updatedAt'
+        ])
+        && incoming().authorUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(videoId)
+        && isValidVideoEntry(incoming())
+        && isAdmin()
+        && incoming().authorUid == existing().authorUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'series', 'description', 'youtubeId', 'durationLabel',
+          'imageUrl', 'featured', 'pathwayIds', 'isSample', 'status', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(videoId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // /resources/{resourceId}
+    // -------------------------------------------------------------------------
+    match /resources/{resourceId} {
+      allow get: if isValidId(resourceId)
+        && (existing().status == 'published' || isAdmin());
+      allow list: if existing().status == 'published' || isAdmin();
+
+      allow create: if isValidId(resourceId)
+        && isAdmin()
+        && isValidResourceItem(incoming())
+        && incoming().keys().hasAll([
+          'title', 'type', 'description', 'availabilityLabel', 'isFree',
+          'pathwayIds', 'externalUrl', 'pendingVerification', 'status',
+          'authorUid', 'createdAt', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'title', 'type', 'description', 'availabilityLabel', 'isFree',
+          'pathwayIds', 'externalUrl', 'pendingVerification', 'status',
+          'authorUid', 'createdAt', 'updatedAt'
+        ])
+        && incoming().authorUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(resourceId)
+        && isValidResourceItem(incoming())
+        && isAdmin()
+        && incoming().authorUid == existing().authorUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'type', 'description', 'availabilityLabel', 'isFree',
+          'pathwayIds', 'externalUrl', 'pendingVerification', 'status', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(resourceId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // /support_directory/{entryId} — Strictly verified == true for public
+    // -------------------------------------------------------------------------
+    match /support_directory/{entryId} {
+      allow get: if isValidId(entryId)
+        && (existing().verified == true || isAdmin());
+      allow list: if existing().verified == true || isAdmin();
+
+      allow create: if isValidId(entryId)
+        && isAdmin()
+        && isValidSupportEntry(incoming())
+        && incoming().keys().hasAll([
+          'organisation', 'country', 'category', 'telephone', 'whatsapp', 'email',
+          'website', 'operatingHours', 'eligibility', 'tollFree', 'lastVerifiedDate',
+          'verified', 'notes', 'updatedByUid', 'createdAt', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'organisation', 'country', 'category', 'telephone', 'whatsapp', 'email',
+          'website', 'operatingHours', 'eligibility', 'tollFree', 'lastVerifiedDate',
+          'verified', 'notes', 'updatedByUid', 'createdAt', 'updatedAt'
+        ])
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(entryId)
+        && isValidSupportEntry(incoming())
+        && isAdmin()
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'organisation', 'country', 'category', 'telephone', 'whatsapp', 'email',
+          'website', 'operatingHours', 'eligibility', 'tollFree', 'lastVerifiedDate',
+          'verified', 'notes', 'updatedByUid', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(entryId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // /enquiries/{enquiryId} — Write-only publicly; PII isolated to admins
+    // -------------------------------------------------------------------------
+    match /enquiries/{enquiryId} {
+      allow get: if isValidId(enquiryId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidId(enquiryId)
+        && isValidContactEnquiry(incoming())
+        && incoming().keys().hasAll([
+          'name', 'email', 'subject', 'message', 'consent', 'status', 'createdAt', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'name', 'email', 'subject', 'message', 'consent', 'status', 'createdAt', 'updatedAt'
+        ])
+        && incoming().consent == true
+        && incoming().status == 'new'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(enquiryId)
+        && isValidContactEnquiry(incoming())
+        && isAdmin()
+        && incoming().name == existing().name
+        && incoming().email == existing().email
+        && incoming().subject == existing().subject
+        && incoming().message == existing().message
+        && incoming().consent == existing().consent
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if isValidId(enquiryId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // /newsletter_subscribers/{subscriberId} — Write-only publicly; PII isolated
+    // -------------------------------------------------------------------------
+    match /newsletter_subscribers/{subscriberId} {
+      allow get: if isValidId(subscriberId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidId(subscriberId)
+        && isValidNewsletterSubscriber(incoming())
+        && incoming().keys().hasAll([
+          'name', 'email', 'consent', 'source', 'status', 'createdAt', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'name', 'email', 'consent', 'source', 'status', 'createdAt', 'updatedAt'
+        ])
+        && incoming().consent == true
+        && incoming().status == 'subscribed'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(subscriberId)
+        && isValidNewsletterSubscriber(incoming())
+        && isAdmin()
+        && incoming().email == existing().email
+        && incoming().consent == existing().consent
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'status', 'updatedAt']);
+
+      allow delete: if isValidId(subscriberId) && isAdmin();
+    }
+  }
+}
