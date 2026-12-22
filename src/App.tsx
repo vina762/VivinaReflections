@@ -60,14 +60,14 @@ function parseLocation(): RouteState {
   const rawPath = window.location.pathname.replace(/\/+$/, '') || '/';
   const params = new URLSearchParams(window.location.search);
 
-  // Support deep-link article URLs: /blog/:slug
+  // Support deep-link article URLs: /blog/:slug (resolve against Firestore too after load)
   if (rawPath.startsWith('/blog/')) {
     const slug = decodeURIComponent(rawPath.slice('/blog/'.length));
     const found = ARTICLES.find((a) => a.slug === slug);
     if (found) {
       return { page: 'blog', options: { articleId: found.id, slug: found.slug } };
     }
-    return { page: 'not-found', options: {} };
+    return { page: 'blog', options: { slug } };
   }
 
   const page = PATH_TO_PAGE[rawPath];
@@ -123,9 +123,13 @@ export default function App() {
     loadedFromFirestore: false,
   });
 
+  // Track whether public Firestore fetch has finished so /blog/:slug deep links resolve cleanly
+  const [contentLoaded, setContentLoaded] = useState(false);
+
   const refreshPublicContent = useCallback(async () => {
     const next = await fetchPublicContent();
     setSiteContent(next);
+    setContentLoaded(true);
   }, []);
 
   useEffect(() => {
@@ -148,6 +152,18 @@ export default function App() {
 
   const activeArticlesSource =
     siteContent.articles.length > 0 ? siteContent.articles : ARTICLES;
+
+  // Resolve deferred /blog/:slug deep links against Firestore articles once loaded
+  useEffect(() => {
+    if (currentPage !== 'blog' || !navOptions.slug || navOptions.articleId) return;
+    const match = activeArticlesSource.find((a) => a.slug === navOptions.slug);
+    if (match) {
+      setNavOptions({ articleId: match.id, slug: match.slug });
+    } else if (contentLoaded) {
+      setCurrentPage('not-found');
+      setNavOptions({});
+    }
+  }, [currentPage, navOptions.slug, navOptions.articleId, activeArticlesSource, contentLoaded]);
 
   const activeArticle = useMemo(
     () =>

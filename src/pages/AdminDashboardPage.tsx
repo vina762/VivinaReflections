@@ -486,9 +486,13 @@ export function AdminDashboardPage({
                         aria-label="Enquiry status"
                         value={enq.status}
                         onChange={async (e) => {
-                          await updateEnquiryStatus(enq.id, e.target.value as ContactEnquiryRecord['status']);
-                          await refreshData(false);
-                          showFeedback('Enquiry status updated.');
+                          try {
+                            await updateEnquiryStatus(enq.id, e.target.value as ContactEnquiryRecord['status']);
+                            await refreshData(false);
+                            showFeedback('Enquiry status updated.');
+                          } catch {
+                            showFeedback('Could not update enquiry status.', true);
+                          }
                         }}
                         className="h-8 px-2 rounded border border-[#C9BFA9] text-xs bg-[#FAF6EE]"
                       >
@@ -499,9 +503,13 @@ export function AdminDashboardPage({
                       <button
                         type="button"
                         onClick={async () => {
-                          await deleteEnquiry(enq.id);
-                          await refreshData(false);
-                          showFeedback('Enquiry deleted.');
+                          try {
+                            await deleteEnquiry(enq.id);
+                            await refreshData(false);
+                            showFeedback('Enquiry deleted.');
+                          } catch {
+                            showFeedback('Could not delete enquiry.', true);
+                          }
                         }}
                         className="h-8 px-2 rounded border border-[#C9AF7A]/60 cursor-pointer"
                         aria-label="Delete enquiry"
@@ -532,9 +540,13 @@ export function AdminDashboardPage({
                     <button
                       type="button"
                       onClick={async () => {
-                        await updateSubscriberStatus(sub.id, sub.status === 'subscribed' ? 'unsubscribed' : 'subscribed');
-                        await refreshData(false);
-                        showFeedback('Subscriber status updated.');
+                        try {
+                          await updateSubscriberStatus(sub.id, sub.status === 'subscribed' ? 'unsubscribed' : 'subscribed');
+                          await refreshData(false);
+                          showFeedback('Subscriber status updated.');
+                        } catch {
+                          showFeedback('Could not update subscriber status.', true);
+                        }
                       }}
                       className="h-8 px-3 rounded border border-[#C9AF7A]/70 text-xs cursor-pointer"
                     >
@@ -543,9 +555,13 @@ export function AdminDashboardPage({
                     <button
                       type="button"
                       onClick={async () => {
-                        await deleteSubscriber(sub.id);
-                        await refreshData(false);
-                        showFeedback('Subscriber removed.');
+                        try {
+                          await deleteSubscriber(sub.id);
+                          await refreshData(false);
+                          showFeedback('Subscriber removed.');
+                        } catch {
+                          showFeedback('Could not remove subscriber.', true);
+                        }
                       }}
                       className="h-8 px-2 rounded border border-[#C9AF7A]/60 cursor-pointer"
                       aria-label={`Delete ${sub.email}`}
@@ -598,9 +614,13 @@ export function AdminDashboardPage({
                     <button
                       type="button"
                       onClick={async () => {
-                        await removeAdminMember(member.uid);
-                        await refreshData(false);
-                        showFeedback('Administrator removed.');
+                        try {
+                          await removeAdminMember(member.uid);
+                          await refreshData(false);
+                          showFeedback('Administrator removed.');
+                        } catch {
+                          showFeedback('Only the verified owner account can remove administrators.', true);
+                        }
                       }}
                       className="h-8 px-2 rounded border border-[#C9AF7A]/60 cursor-pointer"
                       aria-label={`Remove ${member.email}`}

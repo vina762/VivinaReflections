@@ -49,6 +49,58 @@ interface CommonProps {
   onFeedback: (msg: string, isError?: boolean) => void;
 }
 
+function ConfirmDeleteButton({
+  label,
+  onConfirm,
+}: {
+  label: string;
+  onConfirm: () => Promise<void>;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  if (confirming) {
+    return (
+      <span className="inline-flex items-center gap-1.5">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            try {
+              await onConfirm();
+            } finally {
+              setBusy(false);
+              setConfirming(false);
+            }
+          }}
+          className="h-9 px-2.5 rounded-lg bg-[#8B3A2B] hover:bg-[#722E21] text-white text-xs font-medium cursor-pointer disabled:opacity-60"
+        >
+          {busy ? 'Deleting…' : 'Confirm'}
+        </button>
+        <button
+          type="button"
+          onClick={() => setConfirming(false)}
+          className="h-9 px-2.5 rounded-lg border border-[#C9AF7A]/70 text-xs text-[#2B2621] cursor-pointer"
+        >
+          Cancel
+        </button>
+      </span>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={() => setConfirming(true)}
+      className={btnGhost}
+      aria-label={label}
+    >
+      <Trash2 className="w-3.5 h-3.5 text-[#8B3A2B]" aria-hidden="true" />
+    </button>
+  );
+}
+
 // -----------------------------------------------------------------------------
 // 1. Articles Manager
 // -----------------------------------------------------------------------------
@@ -235,18 +287,18 @@ export function ArticlesManager({
               <button type="button" onClick={() => startEdit(item)} className={btnGhost}>
                 <Edit3 className="w-3.5 h-3.5" aria-hidden="true" /> Edit
               </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  await deleteArticle(item.id);
-                  await onChanged();
-                  onFeedback('Article deleted.');
+              <ConfirmDeleteButton
+                label={`Delete ${item.title}`}
+                onConfirm={async () => {
+                  try {
+                    await deleteArticle(item.id);
+                    await onChanged();
+                    onFeedback('Article deleted.');
+                  } catch {
+                    onFeedback('Could not delete article. Please verify permissions and try again.', true);
+                  }
                 }}
-                className={btnGhost}
-                aria-label={`Delete ${item.title}`}
-              >
-                <Trash2 className="w-3.5 h-3.5 text-[#8B3A2B]" aria-hidden="true" />
-              </button>
+              />
             </div>
           </div>
         ))}
@@ -377,7 +429,18 @@ export function AudioManager({
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <button type="button" onClick={() => startEdit(item)} className={btnGhost}><Edit3 className="w-3.5 h-3.5" /> Edit</button>
-              <button type="button" onClick={async () => { await deleteAudioEpisode(item.id); await onChanged(); onFeedback('Audio episode deleted.'); }} className={btnGhost} aria-label={`Delete ${item.title}`}><Trash2 className="w-3.5 h-3.5 text-[#8B3A2B]" /></button>
+              <ConfirmDeleteButton
+                label={`Delete ${item.title}`}
+                onConfirm={async () => {
+                  try {
+                    await deleteAudioEpisode(item.id);
+                    await onChanged();
+                    onFeedback('Audio episode deleted.');
+                  } catch {
+                    onFeedback('Could not delete audio episode.', true);
+                  }
+                }}
+              />
             </div>
           </div>
         ))}
@@ -475,7 +538,18 @@ export function VideosManager({
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <button type="button" onClick={() => startEdit(item)} className={btnGhost}><Edit3 className="w-3.5 h-3.5" /> Edit</button>
-              <button type="button" onClick={async () => { await deleteVideoEntry(item.id); await onChanged(); onFeedback('Video deleted.'); }} className={btnGhost} aria-label={`Delete ${item.title}`}><Trash2 className="w-3.5 h-3.5 text-[#8B3A2B]" /></button>
+              <ConfirmDeleteButton
+                label={`Delete ${item.title}`}
+                onConfirm={async () => {
+                  try {
+                    await deleteVideoEntry(item.id);
+                    await onChanged();
+                    onFeedback('Video deleted.');
+                  } catch {
+                    onFeedback('Could not delete video.', true);
+                  }
+                }}
+              />
             </div>
           </div>
         ))}
@@ -579,7 +653,18 @@ export function ResourcesManager({
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <button type="button" onClick={() => startEdit(item)} className={btnGhost}><Edit3 className="w-3.5 h-3.5" /> Edit</button>
-              <button type="button" onClick={async () => { await deleteResourceItem(item.id); await onChanged(); onFeedback('Resource deleted.'); }} className={btnGhost} aria-label={`Delete ${item.title}`}><Trash2 className="w-3.5 h-3.5 text-[#8B3A2B]" /></button>
+              <ConfirmDeleteButton
+                label={`Delete ${item.title}`}
+                onConfirm={async () => {
+                  try {
+                    await deleteResourceItem(item.id);
+                    await onChanged();
+                    onFeedback('Resource deleted.');
+                  } catch {
+                    onFeedback('Could not delete resource.', true);
+                  }
+                }}
+              />
             </div>
           </div>
         ))}
@@ -709,7 +794,18 @@ export function SupportManager({
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <button type="button" onClick={() => startEdit(item)} className={btnGhost}><Edit3 className="w-3.5 h-3.5" /> Edit</button>
-              <button type="button" onClick={async () => { await deleteSupportEntry(item.id); await onChanged(); onFeedback('Support entry deleted.'); }} className={btnGhost} aria-label={`Delete ${item.organisation || 'entry'}`}><Trash2 className="w-3.5 h-3.5 text-[#8B3A2B]" /></button>
+              <ConfirmDeleteButton
+                label={`Delete ${item.organisation || 'entry'}`}
+                onConfirm={async () => {
+                  try {
+                    await deleteSupportEntry(item.id);
+                    await onChanged();
+                    onFeedback('Support entry deleted.');
+                  } catch {
+                    onFeedback('Could not delete support entry.', true);
+                  }
+                }}
+              />
             </div>
           </div>
         ))}

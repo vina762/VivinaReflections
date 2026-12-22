@@ -114,7 +114,7 @@ export function BlogPage({
               />
             </div>
             <figcaption className="mt-2.5 text-xs italic font-serif text-[#554B43]/80">
-              Illustrated editorial plate · Sample content editable via Admin once connected.
+              Illustrated editorial plate · Editable via the administrator dashboard.
             </figcaption>
           </figure>
         )}
@@ -182,8 +182,8 @@ export function BlogPage({
           Reflections for life&apos;s quieter and heavier seasons.
         </h1>
         <p className="mt-4 text-[16px] leading-[1.75] text-[#554B43]">
-          Sample editorial articles arranged across all eight Vivina Reflections categories. Ready
-          to be replaced and expanded from the administrator dashboard once Firebase is connected.
+          Sample editorial articles arranged across all eight Vivina Reflections categories.
+          Replace, edit, or publish new reflections directly from the administrator dashboard.
         </p>
       </header>
 

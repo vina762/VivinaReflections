@@ -130,7 +130,7 @@ async function startServer() {
     next();
   };
 
-  // Contact enquiry validation endpoint (persistent storage activates once Firebase is approved)
+  // Contact enquiry pre-validation endpoint (same-origin, rate limit, honeypot, input checks)
   app.post('/api/enquiries', requireSameOrigin, (req: Request, res: Response) => {
     const ip = req.ip || 'unknown';
     if (isRateLimited(`enquiry:${ip}`)) {
