@@ -145,19 +145,31 @@ export interface ResourceItem {
   pendingVerification: boolean;
 }
 
+export type SupportPublicationStatus =
+  | 'draft'
+  | 'published'
+  | 'needs_review'
+  | 'archived';
+
 export interface SupportEntry {
   id: string;
   organisation: string;
   country: string;
   category: string;
+  serviceDescription: string;
   telephone: string;
   whatsapp: string;
   email: string;
   website: string;
   operatingHours: string;
   eligibility: string;
+  languages: string;
+  cost: string;
   tollFree: boolean | null;
+  verificationSource: string;
   lastVerifiedDate: string;
+  nextReviewDate: string;
+  publicationStatus: SupportPublicationStatus;
   verified: boolean;
   notes: string;
 }

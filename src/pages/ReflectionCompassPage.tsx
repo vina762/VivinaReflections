@@ -38,6 +38,7 @@ import {
   VIDEO_ENTRIES,
 } from '../data/content';
 import { safeHttpsUrl } from '../utils/url';
+import { isPubliclyCurrentSupportEntry } from '../utils/supportVerification';
 
 interface CompassPathway {
   id: string;
@@ -310,7 +311,9 @@ export function ReflectionCompassPage({
   const articlePool = articles && articles.length > 0 ? articles : ARTICLES;
   const audioPool = audioEpisodes && audioEpisodes.length > 0 ? audioEpisodes : AUDIO_EPISODES;
   const videoPool = videos && videos.length > 0 ? videos : VIDEO_ENTRIES;
-  const verifiedCount = (verifiedSupport || []).filter((s) => s.verified === true).length;
+  const verifiedCount = (verifiedSupport || []).filter((s) =>
+    isPubliclyCurrentSupportEntry(s)
+  ).length;
 
   const recommendedArticles = useMemo(() => {
     const matched = rankMatches(

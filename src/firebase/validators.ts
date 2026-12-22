@@ -2,8 +2,10 @@ import type {
   AudioSeries,
   BlogCategory,
   ResourceType,
+  SupportPublicationStatus,
   VideoSeries,
 } from '../types';
+import { getTodayIsoDate, isValidIsoDate } from '../utils/supportVerification';
 
 // Exact patterns & size limits synced with firebase-blueprint.json and firestore.rules
 export const PATTERNS = {
@@ -13,6 +15,7 @@ export const PATTERNS = {
   httpsUrl: /^https:\/\/[^\s]+$/,
   imageUrl: /^(|https:\/\/[^\s]+|\/src\/assets\/[^\s]+|\/assets\/[^\s]+)$/,
   youtubeId: /^(|[a-zA-Z0-9_-]{11})$/,
+  isoDate: /^\d{4}-\d{2}-\d{2}$/,
 } as const;
 
 export const LIMITS = {
@@ -41,10 +44,15 @@ export const LIMITS = {
   availabilityLabel: 80,
   organisation: 200,
   country: 80,
+  serviceDescription: 600,
   phone: 60,
   operatingHours: 200,
   eligibility: 300,
+  languages: 200,
+  cost: 160,
+  verificationSource: 300,
   lastVerifiedDate: 40,
+  nextReviewDate: 40,
   notes: 600,
   adminNotes: 300,
 } as const;
@@ -93,6 +101,13 @@ export const VALID_SUPPORT_CATEGORIES = [
   'Community & Practical Support',
   'Youth & Helpline Services',
 ] as const;
+
+export const VALID_SUPPORT_STATUSES: { value: SupportPublicationStatus; label: string }[] = [
+  { value: 'draft', label: 'Draft (private)' },
+  { value: 'published', label: 'Published (public — verified & current only)' },
+  { value: 'needs_review', label: 'Needs review (hidden from public)' },
+  { value: 'archived', label: 'Archived (hidden from public)' },
+];
 
 export function toSlug(input: string): string {
   return input
@@ -172,11 +187,15 @@ export function validateNewsletterInput(input: {
 
 export function validateSupportVerification(entry: {
   organisation: string;
+  serviceDescription: string;
   telephone: string;
   whatsapp: string;
   email: string;
   website: string;
+  verificationSource: string;
   lastVerifiedDate: string;
+  nextReviewDate: string;
+  publicationStatus: SupportPublicationStatus;
   verified: boolean;
 }): string | null {
   if (entry.email.trim() && !PATTERNS.email.test(entry.email.trim())) {
@@ -185,12 +204,43 @@ export function validateSupportVerification(entry: {
   if (entry.website.trim() && !PATTERNS.httpsUrl.test(entry.website.trim())) {
     return 'Website must start with https:// or be left blank.';
   }
-  if (entry.verified) {
+  if (entry.lastVerifiedDate.trim() && !isValidIsoDate(entry.lastVerifiedDate)) {
+    return 'Date last verified must be a valid YYYY-MM-DD date or left blank.';
+  }
+  if (entry.nextReviewDate.trim() && !isValidIsoDate(entry.nextReviewDate)) {
+    return 'Next review date must be a valid YYYY-MM-DD date or left blank.';
+  }
+  if (
+    isValidIsoDate(entry.lastVerifiedDate) &&
+    isValidIsoDate(entry.nextReviewDate) &&
+    entry.nextReviewDate.trim() < entry.lastVerifiedDate.trim()
+  ) {
+    return 'Next review date cannot be earlier than the date last verified.';
+  }
+
+  const wantsPublished = entry.publicationStatus === 'published';
+  if (wantsPublished && !entry.verified) {
+    return 'Entries can only be published after ticking the direct verification confirmation.';
+  }
+
+  if (entry.verified || wantsPublished) {
     if (entry.organisation.trim().length < 2) {
       return 'Verified entries must include an organisation name.';
     }
-    if (entry.lastVerifiedDate.trim().length < 4) {
-      return 'Verified entries must include a verification date (e.g. 2026-12-22).';
+    if (entry.serviceDescription.trim().length < 10) {
+      return 'Verified entries must include a clear service description (at least 10 characters).';
+    }
+    if (entry.verificationSource.trim().length < 5) {
+      return 'Verified entries must record the source of verification (e.g. official website or direct confirmation).';
+    }
+    if (!isValidIsoDate(entry.lastVerifiedDate)) {
+      return 'Verified entries must include a valid date last verified (YYYY-MM-DD).';
+    }
+    if (!isValidIsoDate(entry.nextReviewDate)) {
+      return 'Verified entries must include a valid next review date (YYYY-MM-DD).';
+    }
+    if (wantsPublished && entry.nextReviewDate.trim() < getTodayIsoDate()) {
+      return 'This entry’s next review date has passed. Update the verification and review dates before publishing, or set status to Needs review.';
     }
     const hasContact =
       entry.telephone.trim().length >= 3 ||

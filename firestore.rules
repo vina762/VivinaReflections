@@ -137,6 +137,16 @@ service cloud.firestore {
       ];
     }
 
+    function isOptionalIsoDate(val) {
+      return val is string
+        && val.size() <= 40
+        && (val == '' || val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'));
+    }
+
+    function isValidSupportPublicationStatus(val) {
+      return val in ['draft', 'published', 'needs_review', 'archived'];
+    }
+
     function isValidSupportCategory(val) {
       return val in [
         'Crisis & Emotional Support',
@@ -245,18 +255,36 @@ service cloud.firestore {
       return data.organisation is string && data.organisation.size() <= 200
         && data.country is string && data.country.size() >= 2 && data.country.size() <= 80
         && isValidSupportCategory(data.category)
+        && data.serviceDescription is string && data.serviceDescription.size() <= 600
         && data.telephone is string && data.telephone.size() <= 60
         && data.whatsapp is string && data.whatsapp.size() <= 60
         && isOptionalEmail(data.email)
         && isOptionalHttpsUrl(data.website)
         && data.operatingHours is string && data.operatingHours.size() <= 200
         && data.eligibility is string && data.eligibility.size() <= 300
+        && data.languages is string && data.languages.size() <= 200
+        && data.cost is string && data.cost.size() <= 160
         && data.tollFree in ['yes', 'no', 'unknown']
-        && data.lastVerifiedDate is string && data.lastVerifiedDate.size() <= 40
+        && data.verificationSource is string && data.verificationSource.size() <= 300
+        && isOptionalIsoDate(data.lastVerifiedDate)
+        && isOptionalIsoDate(data.nextReviewDate)
+        && isValidSupportPublicationStatus(data.publicationStatus)
         && data.verified is bool
         && (data.verified == false || (
           data.organisation.size() >= 2
-          && data.lastVerifiedDate.size() >= 4
+          && data.lastVerifiedDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && (data.telephone.size() >= 3
+            || data.whatsapp.size() >= 5
+            || data.email.size() >= 5
+            || data.website.size() >= 10)
+        ))
+        && (data.publicationStatus != 'published' || (
+          data.verified == true
+          && data.organisation.size() >= 2
+          && data.serviceDescription.size() >= 10
+          && data.verificationSource.size() >= 5
+          && data.lastVerifiedDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && data.nextReviewDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
           && (data.telephone.size() >= 3
             || data.whatsapp.size() >= 5
             || data.email.size() >= 5
@@ -487,24 +515,30 @@ service cloud.firestore {
     }
 
     // -------------------------------------------------------------------------
-    // /support_directory/{entryId} — Strictly verified == true for public
+    // /support_directory/{entryId} — Strictly verified & published for public
     // -------------------------------------------------------------------------
     match /support_directory/{entryId} {
       allow get: if isValidId(entryId)
-        && (existing().verified == true || isAdmin());
-      allow list: if existing().verified == true || isAdmin();
+        && ((existing().verified == true && existing().publicationStatus == 'published')
+          || isAdmin());
+      allow list: if (existing().verified == true && existing().publicationStatus == 'published')
+        || isAdmin();
 
       allow create: if isValidId(entryId)
         && isAdmin()
         && isValidSupportEntry(incoming())
         && incoming().keys().hasAll([
-          'organisation', 'country', 'category', 'telephone', 'whatsapp', 'email',
-          'website', 'operatingHours', 'eligibility', 'tollFree', 'lastVerifiedDate',
+          'organisation', 'country', 'category', 'serviceDescription',
+          'telephone', 'whatsapp', 'email', 'website', 'operatingHours',
+          'eligibility', 'languages', 'cost', 'tollFree', 'verificationSource',
+          'lastVerifiedDate', 'nextReviewDate', 'publicationStatus',
           'verified', 'notes', 'updatedByUid', 'createdAt', 'updatedAt'
         ])
         && incoming().keys().hasOnly([
-          'organisation', 'country', 'category', 'telephone', 'whatsapp', 'email',
-          'website', 'operatingHours', 'eligibility', 'tollFree', 'lastVerifiedDate',
+          'organisation', 'country', 'category', 'serviceDescription',
+          'telephone', 'whatsapp', 'email', 'website', 'operatingHours',
+          'eligibility', 'languages', 'cost', 'tollFree', 'verificationSource',
+          'lastVerifiedDate', 'nextReviewDate', 'publicationStatus',
           'verified', 'notes', 'updatedByUid', 'createdAt', 'updatedAt'
         ])
         && incoming().updatedByUid == request.auth.uid
@@ -518,8 +552,10 @@ service cloud.firestore {
         && incoming().updatedByUid == request.auth.uid
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
-          'organisation', 'country', 'category', 'telephone', 'whatsapp', 'email',
-          'website', 'operatingHours', 'eligibility', 'tollFree', 'lastVerifiedDate',
+          'organisation', 'country', 'category', 'serviceDescription',
+          'telephone', 'whatsapp', 'email', 'website', 'operatingHours',
+          'eligibility', 'languages', 'cost', 'tollFree', 'verificationSource',
+          'lastVerifiedDate', 'nextReviewDate', 'publicationStatus',
           'verified', 'notes', 'updatedByUid', 'updatedAt'
         ]);
 

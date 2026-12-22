@@ -268,14 +268,16 @@ export function Layout({
           </nav>
 
           <div className="flex items-center gap-3 shrink-0">
-            <button
-              type="button"
-              onClick={onGetJournal}
-              className="hidden sm:inline-flex items-center gap-2 h-11 px-5 rounded-full bg-gradient-to-b from-[#9E7524] to-[#7D5A16] hover:from-[#8C671E] hover:to-[#6C4D12] text-white text-[14px] font-medium tracking-[0.01em] border border-[#E5C474]/55 shadow-[0_3px_10px_rgba(125,90,22,0.28)] whitespace-nowrap shrink-0 transition-all cursor-pointer"
-            >
-              <BookOpen className="w-4 h-4 shrink-0" strokeWidth={2} aria-hidden="true" />
-              <span>Get the Free Journal</span>
-            </button>
+            {currentPage !== 'support' && (
+              <button
+                type="button"
+                onClick={onGetJournal}
+                className="hidden sm:inline-flex items-center gap-2 h-11 px-5 rounded-full bg-gradient-to-b from-[#9E7524] to-[#7D5A16] hover:from-[#8C671E] hover:to-[#6C4D12] text-white text-[14px] font-medium tracking-[0.01em] border border-[#E5C474]/55 shadow-[0_3px_10px_rgba(125,90,22,0.28)] whitespace-nowrap shrink-0 transition-all cursor-pointer"
+              >
+                <BookOpen className="w-4 h-4 shrink-0" strokeWidth={2} aria-hidden="true" />
+                <span>Get the Free Journal</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -352,17 +354,19 @@ export function Layout({
               </a>
             </div>
             <div className="p-5 border-t border-[#E6DDC9] space-y-3">
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileOpen(false);
-                  onGetJournal();
-                }}
-                className="w-full h-11 rounded-full bg-gradient-to-b from-[#9E7524] to-[#7D5A16] text-white text-sm font-medium inline-flex items-center justify-center gap-2 cursor-pointer shadow-sm"
-              >
-                <BookOpen className="w-4 h-4" aria-hidden="true" />
-                <span>Get the Free Journal</span>
-              </button>
+              {currentPage !== 'support' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileOpen(false);
+                    onGetJournal();
+                  }}
+                  className="w-full h-11 rounded-full bg-gradient-to-b from-[#9E7524] to-[#7D5A16] text-white text-sm font-medium inline-flex items-center justify-center gap-2 cursor-pointer shadow-sm"
+                >
+                  <BookOpen className="w-4 h-4" aria-hidden="true" />
+                  <span>Get the Free Journal</span>
+                </button>
+              )}
               <a
                 href="/admin"
                 onClick={(e) => handleLinkClick(e, 'admin')}
@@ -394,14 +398,16 @@ export function Layout({
               <p className="mt-3 text-sm leading-relaxed text-[#4A423A] max-w-sm">
                 {CENTRAL_MESSAGE}
               </p>
-              <button
-                type="button"
-                onClick={onGetJournal}
-                className="mt-6 inline-flex items-center gap-2 h-10 px-5 rounded-full bg-gradient-to-b from-[#9E7524] to-[#7D5A16] text-white text-xs font-medium tracking-wide shadow-sm cursor-pointer"
-              >
-                <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Get the Free Journal</span>
-              </button>
+              {currentPage !== 'support' && (
+                <button
+                  type="button"
+                  onClick={onGetJournal}
+                  className="mt-6 inline-flex items-center gap-2 h-10 px-5 rounded-full bg-gradient-to-b from-[#9E7524] to-[#7D5A16] text-white text-xs font-medium tracking-wide shadow-sm cursor-pointer"
+                >
+                  <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Get the Free Journal</span>
+                </button>
+              )}
             </div>
 
             <div>

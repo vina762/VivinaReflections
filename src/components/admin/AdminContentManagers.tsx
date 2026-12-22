@@ -1,11 +1,12 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import { getDownloadURL, ref as storageRef, uploadBytesResumable } from 'firebase/storage';
-import { Check, Edit3, Plus, Trash2, Upload, X } from 'lucide-react';
+import { AlertTriangle, Check, Edit3, Flag, Plus, Trash2, Upload, X } from 'lucide-react';
 import type {
   Article,
   AudioSeries,
   BlogCategory,
   ResourceType,
+  SupportPublicationStatus,
   VideoSeries,
 } from '../../types';
 import { ARTICLES } from '../../data/content';
@@ -18,6 +19,7 @@ import {
   deleteResourceItem,
   deleteSupportEntry,
   deleteVideoEntry,
+  flagSupportEntryForReview,
   saveArticle,
   saveAudioEpisode,
   saveResourceItem,
@@ -35,9 +37,16 @@ import {
   VALID_BLOG_CATEGORIES,
   VALID_RESOURCE_TYPES,
   VALID_SUPPORT_CATEGORIES,
+  VALID_SUPPORT_STATUSES,
   VALID_VIDEO_SERIES,
   validateSupportVerification,
 } from '../../firebase/validators';
+import {
+  addMonthsIso,
+  getSupportEffectiveStatus,
+  getTodayIsoDate,
+  type SupportEffectiveStatus,
+} from '../../utils/supportVerification';
 
 const inputCls =
   'w-full h-10 px-3 rounded-lg bg-[#FAF6EE] border border-[#C9BFA9] text-sm text-[#2B2621] focus:outline-none focus:border-[#566B50]';
@@ -978,8 +987,45 @@ export function ResourcesManager({
 }
 
 // -----------------------------------------------------------------------------
-// 5. Support Directory Manager (strictly forbids verifying empty entries)
+// 5. Support Directory Manager (all 17 fields + automatic expiry flagging)
 // -----------------------------------------------------------------------------
+type SupportFilterMode = 'all' | 'attention' | 'current' | 'draft_archived';
+
+function statusBadgeProps(status: SupportEffectiveStatus): { label: string; className: string } {
+  switch (status) {
+    case 'expired_review_required':
+      return {
+        label: 'Expired — review required',
+        className: 'text-[#8B3A2B] font-bold',
+      };
+    case 'needs_review':
+      return {
+        label: 'Needs review (hidden)',
+        className: 'text-[#8B3A2B] font-semibold',
+      };
+    case 'published_due_soon':
+      return {
+        label: 'Published · review due within 30 days',
+        className: 'text-[#7D5D1E] font-bold',
+      };
+    case 'published_current':
+      return {
+        label: 'Published · verified & current',
+        className: 'text-[#1F4020] font-bold',
+      };
+    case 'archived':
+      return {
+        label: 'Archived (hidden)',
+        className: 'text-[#4A423A]',
+      };
+    default:
+      return {
+        label: 'Draft (private)',
+        className: 'text-[#7D5D1E]',
+      };
+  }
+}
+
 export function SupportManager({
   adminUid,
   items,
@@ -988,37 +1034,89 @@ export function SupportManager({
 }: CommonProps & { items: StoredSupportEntry[] }) {
   const [editing, setEditing] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [flaggingId, setFlaggingId] = useState<string | null>(null);
+  const [filterMode, setFilterMode] = useState<SupportFilterMode>('all');
+
   const [organisation, setOrganisation] = useState('');
   const [country, setCountry] = useState('Kenya');
   const [category, setCategory] = useState<string>(VALID_SUPPORT_CATEGORIES[0]);
+  const [serviceDescription, setServiceDescription] = useState('');
   const [telephone, setTelephone] = useState('');
   const [whatsapp, setWhatsapp] = useState('');
   const [email, setEmail] = useState('');
   const [website, setWebsite] = useState('');
   const [operatingHours, setOperatingHours] = useState('');
   const [eligibility, setEligibility] = useState('');
+  const [languages, setLanguages] = useState('');
+  const [cost, setCost] = useState('');
   const [tollFree, setTollFree] = useState<boolean | null>(null);
+  const [verificationSource, setVerificationSource] = useState('');
   const [lastVerifiedDate, setLastVerifiedDate] = useState('');
+  const [nextReviewDate, setNextReviewDate] = useState('');
+  const [publicationStatus, setPublicationStatus] = useState<SupportPublicationStatus>('draft');
   const [verified, setVerified] = useState(false);
   const [notes, setNotes] = useState('');
 
   const resetForm = () => {
-    setEditing(null); setOrganisation(''); setCountry('Kenya'); setCategory(VALID_SUPPORT_CATEGORIES[0]);
-    setTelephone(''); setWhatsapp(''); setEmail(''); setWebsite(''); setOperatingHours('');
-    setEligibility(''); setTollFree(null); setLastVerifiedDate(''); setVerified(false); setNotes('');
+    setEditing(null);
+    setOrganisation('');
+    setCountry('Kenya');
+    setCategory(VALID_SUPPORT_CATEGORIES[0]);
+    setServiceDescription('');
+    setTelephone('');
+    setWhatsapp('');
+    setEmail('');
+    setWebsite('');
+    setOperatingHours('');
+    setEligibility('');
+    setLanguages('');
+    setCost('');
+    setTollFree(null);
+    setVerificationSource('');
+    setLastVerifiedDate('');
+    setNextReviewDate('');
+    setPublicationStatus('draft');
+    setVerified(false);
+    setNotes('');
   };
 
   const startEdit = (item: StoredSupportEntry) => {
-    setEditing(item.id); setOrganisation(item.organisation); setCountry(item.country); setCategory(item.category);
-    setTelephone(item.telephone); setWhatsapp(item.whatsapp); setEmail(item.email); setWebsite(item.website);
-    setOperatingHours(item.operatingHours); setEligibility(item.eligibility); setTollFree(item.tollFree);
-    setLastVerifiedDate(item.lastVerifiedDate); setVerified(item.verified); setNotes(item.notes);
+    setEditing(item.id);
+    setOrganisation(item.organisation);
+    setCountry(item.country);
+    setCategory(item.category);
+    setServiceDescription(item.serviceDescription);
+    setTelephone(item.telephone);
+    setWhatsapp(item.whatsapp);
+    setEmail(item.email);
+    setWebsite(item.website);
+    setOperatingHours(item.operatingHours);
+    setEligibility(item.eligibility);
+    setLanguages(item.languages);
+    setCost(item.cost);
+    setTollFree(item.tollFree);
+    setVerificationSource(item.verificationSource);
+    setLastVerifiedDate(item.lastVerifiedDate);
+    setNextReviewDate(item.nextReviewDate);
+    setPublicationStatus(item.publicationStatus);
+    setVerified(item.verified);
+    setNotes(item.notes);
   };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     const errMsg = validateSupportVerification({
-      organisation, telephone, whatsapp, email, website, lastVerifiedDate, verified,
+      organisation,
+      serviceDescription,
+      telephone,
+      whatsapp,
+      email,
+      website,
+      verificationSource,
+      lastVerifiedDate,
+      nextReviewDate,
+      publicationStatus,
+      verified,
     });
     if (errMsg) {
       onFeedback(errMsg, true);
@@ -1028,91 +1126,500 @@ export function SupportManager({
     try {
       await saveSupportEntry(adminUid, {
         id: editing && editing !== 'new' ? editing : undefined,
-        organisation, country, category, telephone, whatsapp, email, website,
-        operatingHours, eligibility, tollFree, lastVerifiedDate, verified, notes,
+        organisation,
+        country,
+        category,
+        serviceDescription,
+        telephone,
+        whatsapp,
+        email,
+        website,
+        operatingHours,
+        eligibility,
+        languages,
+        cost,
+        tollFree,
+        verificationSource,
+        lastVerifiedDate,
+        nextReviewDate,
+        publicationStatus,
+        verified,
+        notes,
       });
       await onChanged();
-      onFeedback(verified ? 'Verified support organisation published.' : 'Draft support entry saved privately.');
+      onFeedback(
+        publicationStatus === 'published' && verified
+          ? 'Verified and current support organisation published.'
+          : 'Support entry saved privately.'
+      );
       resetForm();
     } catch {
-      onFeedback('Could not save support entry. Ensure verified entries include organisation, date, and contact details.', true);
+      onFeedback(
+        'Could not save support entry. Ensure published entries include organisation, description, verification source, valid YYYY-MM-DD dates, and contact details.',
+        true
+      );
     } finally {
       setSaving(false);
     }
   };
 
+  const enriched = items.map((item) => ({
+    item,
+    effective: getSupportEffectiveStatus(item),
+  }));
+
+  const expiredCount = enriched.filter((x) => x.effective === 'expired_review_required').length;
+  const needsReviewCount = enriched.filter((x) => x.effective === 'needs_review').length;
+  const dueSoonCount = enriched.filter((x) => x.effective === 'published_due_soon').length;
+  const currentCount = enriched.filter(
+    (x) => x.effective === 'published_current' || x.effective === 'published_due_soon'
+  ).length;
+  const attentionCount = expiredCount + needsReviewCount + dueSoonCount;
+
+  const filteredItems = enriched.filter(({ effective }) => {
+    if (filterMode === 'attention') {
+      return (
+        effective === 'expired_review_required' ||
+        effective === 'needs_review' ||
+        effective === 'published_due_soon'
+      );
+    }
+    if (filterMode === 'current') {
+      return effective === 'published_current' || effective === 'published_due_soon';
+    }
+    if (filterMode === 'draft_archived') {
+      return effective === 'draft' || effective === 'archived';
+    }
+    return true;
+  });
+
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="font-serif text-2xl text-[#1F4020]">Support Directory ({items.length})</h2>
-          <p className="text-xs text-[#4A423A]">Only entries marked Verified with an organisation, date, and contact method appear publicly.</p>
+          <p className="text-xs text-[#4A423A] mt-0.5">
+            Only verified, published records with an active next review date appear publicly.
+          </p>
         </div>
         {editing === null && (
-          <button type="button" onClick={() => setEditing('new')} className={btnPrimary}><Plus className="w-3.5 h-3.5" /> Add entry</button>
+          <button type="button" onClick={() => setEditing('new')} className={btnPrimary}>
+            <Plus className="w-3.5 h-3.5" /> Add entry
+          </button>
         )}
       </div>
 
+      {(expiredCount > 0 || needsReviewCount > 0 || dueSoonCount > 0) && (
+        <div
+          role="alert"
+          className="rounded-xl border border-[#8B3A2B]/40 bg-[#FDF2F0] px-5 py-4 flex items-start gap-3 text-sm text-[#6E2D21]"
+        >
+          <AlertTriangle className="w-5 h-5 text-[#8B3A2B] shrink-0 mt-0.5" aria-hidden="true" />
+          <div className="space-y-1">
+            <p className="font-bold">Verification review alert</p>
+            <p className="text-xs leading-relaxed">
+              {expiredCount > 0 && (
+                <span>
+                  {expiredCount} {expiredCount === 1 ? 'entry has' : 'entries have'} expired and{' '}
+                  {expiredCount === 1 ? 'is' : 'are'} automatically hidden from public display.{' '}
+                </span>
+              )}
+              {needsReviewCount > 0 && (
+                <span>
+                  {needsReviewCount} {needsReviewCount === 1 ? 'entry is' : 'entries are'} flagged as
+                  needs review.{' '}
+                </span>
+              )}
+              {dueSoonCount > 0 && (
+                <span>
+                  {dueSoonCount} {dueSoonCount === 1 ? 'entry is' : 'entries are'} due for review
+                  within 30 days.
+                </span>
+              )}
+            </p>
+          </div>
+        </div>
+      )}
+
       {editing !== null && (
-        <form onSubmit={handleSubmit} className="bg-white rounded-xl border border-[#C9AF7A]/70 p-6 space-y-4">
+        <form onSubmit={handleSubmit} className="bg-white rounded-xl border border-[#C9AF7A]/70 p-6 space-y-6">
           <div className="flex items-center justify-between">
-            <h3 className="font-serif text-xl text-[#1F4020]">{editing === 'new' ? 'Add support organisation' : 'Edit support organisation'}</h3>
-            <button type="button" onClick={resetForm} className={btnGhost}><X className="w-3.5 h-3.5" /> Cancel</button>
+            <h3 className="font-serif text-xl text-[#1F4020]">
+              {editing === 'new' ? 'Add support organisation' : 'Edit support organisation'}
+            </h3>
+            <button type="button" onClick={resetForm} className={btnGhost}>
+              <X className="w-3.5 h-3.5" /> Cancel
+            </button>
           </div>
-          <div className="grid sm:grid-cols-2 gap-4">
-            <div><label className={labelCls}>Organisation name</label><input className={inputCls} value={organisation} onChange={(e) => setOrganisation(e.target.value)} maxLength={200} /></div>
-            <div><label className={labelCls}>Country</label><input className={inputCls} value={country} onChange={(e) => setCountry(e.target.value)} maxLength={80} required /></div>
-            <div><label className={labelCls}>Category</label><select className={inputCls} value={category} onChange={(e) => setCategory(e.target.value)}>{VALID_SUPPORT_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}</select></div>
-            <div><label className={labelCls}>Telephone</label><input className={inputCls} value={telephone} onChange={(e) => setTelephone(e.target.value)} maxLength={60} /></div>
-            <div><label className={labelCls}>WhatsApp</label><input className={inputCls} value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} maxLength={60} /></div>
-            <div><label className={labelCls}>Email</label><input type="email" className={inputCls} value={email} onChange={(e) => setEmail(e.target.value)} maxLength={254} /></div>
-            <div><label className={labelCls}>Official Website (https://...)</label><input className={inputCls} value={website} onChange={(e) => setWebsite(e.target.value)} maxLength={500} placeholder="https://..." /></div>
-            <div><label className={labelCls}>Operating hours</label><input className={inputCls} value={operatingHours} onChange={(e) => setOperatingHours(e.target.value)} maxLength={200} /></div>
-            <div><label className={labelCls}>Eligibility</label><input className={inputCls} value={eligibility} onChange={(e) => setEligibility(e.target.value)} maxLength={300} /></div>
-            <div>
-              <label className={labelCls}>Toll-free status</label>
-              <select className={inputCls} value={tollFree === true ? 'yes' : tollFree === false ? 'no' : 'unknown'} onChange={(e) => setTollFree(e.target.value === 'yes' ? true : e.target.value === 'no' ? false : null)}>
-                <option value="unknown">Not confirmed</option>
-                <option value="yes">Toll-free</option>
-                <option value="no">Standard charges may apply</option>
-              </select>
+
+          <fieldset className="space-y-4">
+            <legend className="text-xs uppercase tracking-[0.12em] text-[#7D5D1E] font-bold">
+              Identity &amp; service
+            </legend>
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              <div>
+                <label className={labelCls}>Organisation</label>
+                <input
+                  className={inputCls}
+                  value={organisation}
+                  onChange={(e) => setOrganisation(e.target.value)}
+                  maxLength={200}
+                />
+              </div>
+              <div>
+                <label className={labelCls}>Country *</label>
+                <input
+                  className={inputCls}
+                  value={country}
+                  onChange={(e) => setCountry(e.target.value)}
+                  maxLength={80}
+                  required
+                />
+              </div>
+              <div>
+                <label className={labelCls}>Category</label>
+                <select
+                  className={inputCls}
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value)}
+                >
+                  {VALID_SUPPORT_CATEGORIES.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
-            <div><label className={labelCls}>Last verified date</label><input className={inputCls} value={lastVerifiedDate} onChange={(e) => setLastVerifiedDate(e.target.value)} maxLength={40} placeholder="YYYY-MM-DD" /></div>
-          </div>
-          <div><label className={labelCls}>Notes</label><textarea rows={2} className={textareaCls} value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={600} /></div>
-          <label className="flex items-center gap-2 text-xs font-medium text-[#1F4020]">
-            <input type="checkbox" checked={verified} onChange={(e) => setVerified(e.target.checked)} className="accent-[#1F4020]" />
-            I have directly verified this organisation&apos;s details and approve public display.
-          </label>
-          <button type="submit" disabled={saving} className={btnPrimary}><Check className="w-3.5 h-3.5" /> {saving ? 'Saving...' : 'Save support entry'}</button>
+            <div>
+              <label className={labelCls}>Service description (required to publish)</label>
+              <textarea
+                rows={2}
+                className={textareaCls}
+                value={serviceDescription}
+                onChange={(e) => setServiceDescription(e.target.value)}
+                maxLength={600}
+                placeholder="Briefly describe the support provided, who delivers it, and what callers can expect."
+              />
+            </div>
+          </fieldset>
+
+          <fieldset className="space-y-4 pt-4 border-t border-[#E6DDC9]">
+            <legend className="text-xs uppercase tracking-[0.12em] text-[#7D5D1E] font-bold">
+              Verified contact channels
+            </legend>
+            <div className="grid sm:grid-cols-2 gap-4">
+              <div>
+                <label className={labelCls}>Telephone</label>
+                <input
+                  className={inputCls}
+                  value={telephone}
+                  onChange={(e) => setTelephone(e.target.value)}
+                  maxLength={60}
+                />
+              </div>
+              <div>
+                <label className={labelCls}>WhatsApp</label>
+                <input
+                  className={inputCls}
+                  value={whatsapp}
+                  onChange={(e) => setWhatsapp(e.target.value)}
+                  maxLength={60}
+                />
+              </div>
+              <div>
+                <label className={labelCls}>Email</label>
+                <input
+                  type="email"
+                  className={inputCls}
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  maxLength={254}
+                />
+              </div>
+              <div>
+                <label className={labelCls}>Official Website (https://...)</label>
+                <input
+                  className={inputCls}
+                  value={website}
+                  onChange={(e) => setWebsite(e.target.value)}
+                  maxLength={500}
+                  placeholder="https://..."
+                />
+              </div>
+            </div>
+          </fieldset>
+
+          <fieldset className="space-y-4 pt-4 border-t border-[#E6DDC9]">
+            <legend className="text-xs uppercase tracking-[0.12em] text-[#7D5D1E] font-bold">
+              Access, languages &amp; cost
+            </legend>
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              <div>
+                <label className={labelCls}>Opening hours</label>
+                <input
+                  className={inputCls}
+                  value={operatingHours}
+                  onChange={(e) => setOperatingHours(e.target.value)}
+                  maxLength={200}
+                />
+              </div>
+              <div>
+                <label className={labelCls}>Eligibility</label>
+                <input
+                  className={inputCls}
+                  value={eligibility}
+                  onChange={(e) => setEligibility(e.target.value)}
+                  maxLength={300}
+                />
+              </div>
+              <div>
+                <label className={labelCls}>Languages</label>
+                <input
+                  className={inputCls}
+                  value={languages}
+                  onChange={(e) => setLanguages(e.target.value)}
+                  maxLength={200}
+                  placeholder="e.g. English, Kiswahili"
+                />
+              </div>
+              <div>
+                <label className={labelCls}>Cost where known</label>
+                <input
+                  className={inputCls}
+                  value={cost}
+                  onChange={(e) => setCost(e.target.value)}
+                  maxLength={160}
+                  placeholder="e.g. Free, low-cost, or standard network rates"
+                />
+              </div>
+              <div>
+                <label className={labelCls}>Toll-free status (where verified)</label>
+                <select
+                  className={inputCls}
+                  value={tollFree === true ? 'yes' : tollFree === false ? 'no' : 'unknown'}
+                  onChange={(e) =>
+                    setTollFree(
+                      e.target.value === 'yes' ? true : e.target.value === 'no' ? false : null
+                    )
+                  }
+                >
+                  <option value="unknown">Not confirmed</option>
+                  <option value="yes">Toll-free (verified)</option>
+                  <option value="no">Standard charges may apply</option>
+                </select>
+              </div>
+            </div>
+          </fieldset>
+
+          <fieldset className="space-y-4 pt-4 border-t border-[#E6DDC9]">
+            <legend className="text-xs uppercase tracking-[0.12em] text-[#7D5D1E] font-bold">
+              Verification &amp; publication status
+            </legend>
+            <div>
+              <label className={labelCls}>Source of verification (required to publish)</label>
+              <input
+                className={inputCls}
+                value={verificationSource}
+                onChange={(e) => setVerificationSource(e.target.value)}
+                maxLength={300}
+                placeholder="Official https:// URL or direct confirmation record"
+              />
+            </div>
+            <div className="grid sm:grid-cols-3 gap-4">
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-xs font-medium text-[#4A423A]">Date last verified</label>
+                  <button
+                    type="button"
+                    onClick={() => setLastVerifiedDate(getTodayIsoDate())}
+                    className="text-[11px] text-[#1F4020] underline cursor-pointer"
+                  >
+                    Today
+                  </button>
+                </div>
+                <input
+                  type="date"
+                  className={inputCls}
+                  value={lastVerifiedDate}
+                  onChange={(e) => setLastVerifiedDate(e.target.value)}
+                />
+              </div>
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-xs font-medium text-[#4A423A]">Next review date</label>
+                  <span className="inline-flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setNextReviewDate(addMonthsIso(lastVerifiedDate, 6))}
+                      className="text-[11px] text-[#1F4020] underline cursor-pointer"
+                    >
+                      +6 mo
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setNextReviewDate(addMonthsIso(lastVerifiedDate, 12))}
+                      className="text-[11px] text-[#1F4020] underline cursor-pointer"
+                    >
+                      +1 yr
+                    </button>
+                  </span>
+                </div>
+                <input
+                  type="date"
+                  className={inputCls}
+                  value={nextReviewDate}
+                  onChange={(e) => setNextReviewDate(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className={labelCls}>Publication status</label>
+                <select
+                  className={inputCls}
+                  value={publicationStatus}
+                  onChange={(e) =>
+                    setPublicationStatus(e.target.value as SupportPublicationStatus)
+                  }
+                >
+                  {VALID_SUPPORT_STATUSES.map((st) => (
+                    <option key={st.value} value={st.value}>
+                      {st.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <div>
+              <label className={labelCls}>Notes (optional)</label>
+              <textarea
+                rows={2}
+                className={textareaCls}
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                maxLength={600}
+              />
+            </div>
+            <label className="flex items-center gap-2 text-xs font-medium text-[#1F4020]">
+              <input
+                type="checkbox"
+                checked={verified}
+                onChange={(e) => setVerified(e.target.checked)}
+                className="accent-[#1F4020]"
+              />
+              I have directly verified this organisation&apos;s contact details, source, and review
+              schedule.
+            </label>
+          </fieldset>
+
+          <button type="submit" disabled={saving} className={btnPrimary}>
+            <Check className="w-3.5 h-3.5" /> {saving ? 'Saving...' : 'Save support entry'}
+          </button>
         </form>
       )}
 
-      <div className="divide-y divide-[#E6DDC9] bg-white rounded-xl border border-[#C9AF7A]/60">
-        {items.length === 0 && <p className="p-6 text-sm text-[#4A423A]">No support entries recorded yet. No unverified numbers are published.</p>}
-        {items.map((item) => (
-          <div key={item.id} className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="min-w-0">
-              <p className="text-xs text-[#7D5D1E]">{item.verified ? 'Verified (public)' : 'Unverified draft (private)'} · {item.country} · {item.category}</p>
-              <h3 className="font-serif text-xl text-[#1F4020] truncate">{item.organisation || 'Unnamed draft entry'}</h3>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <button type="button" onClick={() => startEdit(item)} className={btnGhost}><Edit3 className="w-3.5 h-3.5" /> Edit</button>
-              <ConfirmDeleteButton
-                label={`Delete ${item.organisation || 'entry'}`}
-                onConfirm={async () => {
-                  try {
-                    await deleteSupportEntry(item.id);
-                    await onChanged();
-                    onFeedback('Support entry deleted.');
-                  } catch {
-                    onFeedback('Could not delete support entry.', true);
-                  }
-                }}
-              />
-            </div>
-          </div>
+      {/* Filter pills */}
+      <div className="flex flex-wrap gap-2">
+        {(
+          [
+            ['all', `All (${items.length})`],
+            ['attention', `Review needed (${attentionCount})`],
+            ['current', `Published & current (${currentCount})`],
+            [
+              'draft_archived',
+              `Draft / Archived (${items.length - currentCount - expiredCount - needsReviewCount})`,
+            ],
+          ] as [SupportFilterMode, string][]
+        ).map(([mode, label]) => (
+          <button
+            key={mode}
+            type="button"
+            onClick={() => setFilterMode(mode)}
+            className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+              filterMode === mode
+                ? 'bg-[#566B50] text-white'
+                : 'bg-[#F7F2E7] text-[#2B2621] border border-[#C9AF7A]/60 hover:bg-white'
+            }`}
+          >
+            {label}
+          </button>
         ))}
+      </div>
+
+      <div className="divide-y divide-[#E6DDC9] bg-white rounded-xl border border-[#C9AF7A]/60">
+        {filteredItems.length === 0 && (
+          <p className="p-6 text-sm text-[#4A423A]">
+            {items.length === 0
+              ? 'No support entries recorded yet. No unverified numbers are published.'
+              : 'No support entries match the selected filter.'}
+          </p>
+        )}
+        {filteredItems.map(({ item, effective }) => {
+          const badge = statusBadgeProps(effective);
+          const canFlag =
+            item.publicationStatus === 'published' || effective === 'expired_review_required';
+          return (
+            <div
+              key={item.id}
+              className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+            >
+              <div className="min-w-0 space-y-1">
+                <p className="text-xs text-[#4A423A]">
+                  <span className={badge.className}>{badge.label}</span> · {item.country} ·{' '}
+                  {item.category}
+                </p>
+                <h3 className="font-serif text-xl text-[#1F4020] truncate">
+                  {item.organisation || 'Unnamed draft entry'}
+                </h3>
+                <p className="text-[11px] text-[#4A423A]/85 tabular-nums">
+                  Last verified: {item.lastVerifiedDate || '—'} · Next review:{' '}
+                  {item.nextReviewDate || '—'}
+                  {item.verificationSource ? ` · Source recorded` : ' · Source missing'}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {canFlag && item.publicationStatus !== 'needs_review' && (
+                  <button
+                    type="button"
+                    disabled={flaggingId === item.id}
+                    onClick={async () => {
+                      setFlaggingId(item.id);
+                      try {
+                        await flagSupportEntryForReview(adminUid, item);
+                        await onChanged();
+                        onFeedback(
+                          'Entry flagged for review and immediately removed from public display.'
+                        );
+                      } catch {
+                        onFeedback('Could not flag entry for review.', true);
+                      } finally {
+                        setFlaggingId(null);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-[#8B3A2B]/40 text-[#8B3A2B] hover:bg-[#FDF2F0] text-xs font-medium cursor-pointer disabled:opacity-60"
+                  >
+                    <Flag className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{flaggingId === item.id ? 'Flagging...' : 'Flag for review'}</span>
+                  </button>
+                )}
+                <button type="button" onClick={() => startEdit(item)} className={btnGhost}>
+                  <Edit3 className="w-3.5 h-3.5" /> Edit
+                </button>
+                <ConfirmDeleteButton
+                  label={`Delete ${item.organisation || 'entry'}`}
+                  onConfirm={async () => {
+                    try {
+                      await deleteSupportEntry(item.id);
+                      await onChanged();
+                      onFeedback('Support entry deleted.');
+                    } catch {
+                      onFeedback('Could not delete support entry.', true);
+                    }
+                  }}
+                />
+              </div>
+            </div>
+          );
+        })}
       </div>
     </div>
   );

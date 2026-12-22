@@ -36,6 +36,8 @@ import {
   sanitizeYouTubeInput,
   toSlug,
 } from './validators';
+import { isPubliclyCurrentSupportEntry } from '../utils/supportVerification';
+import type { SupportPublicationStatus } from '../types';
 
 export type PublishStatus = 'draft' | 'published';
 
@@ -210,20 +212,33 @@ function docToResource(id: string, data: Record<string, unknown>): StoredResourc
   };
 }
 
+function mapSupportStatusFromDb(val: unknown): SupportPublicationStatus {
+  if (val === 'published' || val === 'needs_review' || val === 'archived' || val === 'draft') {
+    return val;
+  }
+  return 'draft';
+}
+
 function docToSupport(id: string, data: Record<string, unknown>): StoredSupportEntry {
   return {
     id,
     organisation: String(data.organisation || ''),
     country: String(data.country || 'Kenya'),
     category: String(data.category || ''),
+    serviceDescription: String(data.serviceDescription || ''),
     telephone: String(data.telephone || ''),
     whatsapp: String(data.whatsapp || ''),
     email: String(data.email || ''),
     website: String(data.website || ''),
     operatingHours: String(data.operatingHours || ''),
     eligibility: String(data.eligibility || ''),
+    languages: String(data.languages || ''),
+    cost: String(data.cost || ''),
     tollFree: mapTollFreeFromDb(data.tollFree),
+    verificationSource: String(data.verificationSource || ''),
     lastVerifiedDate: String(data.lastVerifiedDate || ''),
+    nextReviewDate: String(data.nextReviewDate || ''),
+    publicationStatus: mapSupportStatusFromDb(data.publicationStatus),
     verified: data.verified === true,
     notes: String(data.notes || ''),
     updatedByUid: String(data.updatedByUid || ''),
@@ -248,7 +263,12 @@ export async function fetchPublicContent(): Promise<PublicSiteContent> {
       () => null
     ),
     getDocs(
-      query(collection(db, 'support_directory'), where('verified', '==', true), limit(100))
+      query(
+        collection(db, 'support_directory'),
+        where('verified', '==', true),
+        where('publicationStatus', '==', 'published'),
+        limit(100)
+      )
     ).catch(() => null),
   ]);
 
@@ -264,9 +284,11 @@ export async function fetchPublicContent(): Promise<PublicSiteContent> {
   const resources = resSnap
     ? resSnap.docs.map((d) => docToResource(d.id, d.data() as Record<string, unknown>))
     : [];
-  // NEVER fall back to fake/sample support listings.
+  // NEVER fall back to fake/sample support listings, and NEVER expose expired records publicly.
   const verifiedSupport = supportSnap
-    ? supportSnap.docs.map((d) => docToSupport(d.id, d.data() as Record<string, unknown>))
+    ? supportSnap.docs
+        .map((d) => docToSupport(d.id, d.data() as Record<string, unknown>))
+        .filter((entry) => isPubliclyCurrentSupportEntry(entry))
     : [];
 
   return {
@@ -713,14 +735,20 @@ export async function saveSupportEntry(
     organisation: clampString(draft.organisation, LIMITS.organisation),
     country: clampString(draft.country || 'Kenya', LIMITS.country),
     category: draft.category,
+    serviceDescription: clampString(draft.serviceDescription, LIMITS.serviceDescription),
     telephone: clampString(draft.telephone, LIMITS.phone),
     whatsapp: clampString(draft.whatsapp, LIMITS.phone),
     email: clampString(draft.email, LIMITS.email).toLowerCase(),
     website: sanitizeHttpsInput(draft.website),
     operatingHours: clampString(draft.operatingHours, LIMITS.operatingHours),
     eligibility: clampString(draft.eligibility, LIMITS.eligibility),
+    languages: clampString(draft.languages, LIMITS.languages),
+    cost: clampString(draft.cost, LIMITS.cost),
     tollFree: mapTollFreeToDb(draft.tollFree),
+    verificationSource: clampString(draft.verificationSource, LIMITS.verificationSource),
     lastVerifiedDate: clampString(draft.lastVerifiedDate, LIMITS.lastVerifiedDate),
+    nextReviewDate: clampString(draft.nextReviewDate, LIMITS.nextReviewDate),
+    publicationStatus: draft.publicationStatus,
     verified: Boolean(draft.verified),
     notes: clampString(draft.notes, LIMITS.notes),
     updatedByUid: adminUid,
@@ -740,6 +768,16 @@ export async function saveSupportEntry(
   } catch (error) {
     handleFirestoreError(error, draft.id ? OperationType.UPDATE : OperationType.CREATE, path);
   }
+}
+
+export async function flagSupportEntryForReview(
+  adminUid: string,
+  entry: StoredSupportEntry
+): Promise<void> {
+  await saveSupportEntry(adminUid, {
+    ...entry,
+    publicationStatus: 'needs_review',
+  });
 }
 
 export async function deleteSupportEntry(id: string): Promise<void> {

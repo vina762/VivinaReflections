@@ -442,7 +442,7 @@
     },
     "SupportEntry": {
       "title": "SupportEntry",
-      "description": "Support directory organisation record. Public visibility requires verified == true.",
+      "description": "Support directory organisation record. Public visibility strictly requires verified == true and publicationStatus == 'published' with a current nextReviewDate.",
       "type": "object",
       "properties": {
         "organisation": {
@@ -463,6 +463,10 @@
             "Community & Practical Support",
             "Youth & Helpline Services"
           ]
+        },
+        "serviceDescription": {
+          "type": "string",
+          "maxLength": 600
         },
         "telephone": {
           "type": "string",
@@ -490,13 +494,35 @@
           "type": "string",
           "maxLength": 300
         },
+        "languages": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "cost": {
+          "type": "string",
+          "maxLength": 160
+        },
         "tollFree": {
           "type": "string",
           "enum": ["yes", "no", "unknown"]
         },
+        "verificationSource": {
+          "type": "string",
+          "maxLength": 300
+        },
         "lastVerifiedDate": {
           "type": "string",
-          "maxLength": 40
+          "maxLength": 40,
+          "pattern": "^(|[0-9]{4}-[0-9]{2}-[0-9]{2})$"
+        },
+        "nextReviewDate": {
+          "type": "string",
+          "maxLength": 40,
+          "pattern": "^(|[0-9]{4}-[0-9]{2}-[0-9]{2})$"
+        },
+        "publicationStatus": {
+          "type": "string",
+          "enum": ["draft", "published", "needs_review", "archived"]
         },
         "verified": {
           "type": "boolean"
@@ -524,14 +550,20 @@
         "organisation",
         "country",
         "category",
+        "serviceDescription",
         "telephone",
         "whatsapp",
         "email",
         "website",
         "operatingHours",
         "eligibility",
+        "languages",
+        "cost",
         "tollFree",
+        "verificationSource",
         "lastVerifiedDate",
+        "nextReviewDate",
+        "publicationStatus",
         "verified",
         "notes",
         "updatedByUid",
@@ -646,7 +678,7 @@
     },
     "/support_directory/{entryId}": {
       "schema": { "$ref": "#/entities/SupportEntry" },
-      "description": "Support organisations. Public read strictly requires verified == true. Admin read/write all."
+      "description": "Support organisations. Public read strictly requires verified == true and publicationStatus == 'published' (and non-expired nextReviewDate enforced on read and publish). Admin read/write all."
     },
     "/enquiries/{enquiryId}": {
       "schema": { "$ref": "#/entities/ContactEnquiry" },

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
+  AlertTriangle,
   ArrowLeft,
   Check,
   Database,
@@ -47,6 +48,7 @@ import {
   VideosManager,
 } from '../components/admin/AdminContentManagers';
 import { PATTERNS } from '../firebase/validators';
+import { getSupportEffectiveStatus, needsAdminAttention } from '../utils/supportVerification';
 
 interface AdminDashboardPageProps {
   onNavigate: (page: PageId, options?: NavigateOptions) => void;
@@ -288,13 +290,22 @@ export function AdminDashboardPage({
   }
 
   // 4. Authorised Administrator Workspace
-  const tabs: { id: AdminTab; label: string }[] = [
+  const expiredSupportCount = support.filter(
+    (entry) => getSupportEffectiveStatus(entry) === 'expired_review_required'
+  ).length;
+  const supportAttentionCount = support.filter((entry) => needsAdminAttention(entry)).length;
+
+  const tabs: { id: AdminTab; label: string; badge?: number }[] = [
     { id: 'overview', label: 'Overview' },
     { id: 'articles', label: `Articles (${counts?.articles ?? 0})` },
     { id: 'audio', label: `Audio (${counts?.audio ?? 0})` },
     { id: 'videos', label: `Videos (${counts?.videos ?? 0})` },
     { id: 'resources', label: `Resources (${counts?.resources ?? 0})` },
-    { id: 'support', label: `Support (${counts?.support ?? 0})` },
+    {
+      id: 'support',
+      label: `Support (${counts?.support ?? 0})`,
+      badge: supportAttentionCount > 0 ? supportAttentionCount : undefined,
+    },
     { id: 'enquiries', label: `Enquiries (${counts?.enquiries ?? 0})` },
     { id: 'newsletter', label: `Newsletter (${counts?.subscribers ?? 0})` },
     { id: 'admins', label: `Admins (${counts?.admins ?? 0})` },
@@ -353,13 +364,21 @@ export function AdminDashboardPage({
               setFeedback(null);
             }}
             aria-current={tab === t.id ? 'page' : undefined}
-            className={`px-3.5 py-2 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-medium transition-colors cursor-pointer ${
               tab === t.id
                 ? 'bg-[#1F4020] text-white'
                 : 'bg-[#F7F2E7] text-[#2B2621] border border-[#C9AF7A]/60 hover:bg-white'
             }`}
           >
-            {t.label}
+            <span>{t.label}</span>
+            {t.badge !== undefined && (
+              <span
+                className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-[#8B3A2B] text-white text-[10px] font-bold tabular-nums"
+                aria-label={`${t.badge} records requiring review`}
+              >
+                {t.badge}
+              </span>
+            )}
           </button>
         ))}
       </nav>
@@ -381,6 +400,36 @@ export function AdminDashboardPage({
       <div className="mt-8">
         {tab === 'overview' && (
           <div className="space-y-8">
+            {supportAttentionCount > 0 && (
+              <div
+                role="alert"
+                className="rounded-xl border border-[#8B3A2B]/40 bg-[#FDF2F0] px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-sm text-[#6E2D21]"
+              >
+                <div className="flex items-start gap-3">
+                  <AlertTriangle className="w-5 h-5 text-[#8B3A2B] shrink-0 mt-0.5" aria-hidden="true" />
+                  <div>
+                    <p className="font-bold">
+                      {supportAttentionCount} support directory{' '}
+                      {supportAttentionCount === 1 ? 'record needs' : 'records need'} verification
+                      review
+                    </p>
+                    <p className="text-xs leading-relaxed mt-0.5">
+                      {expiredSupportCount > 0
+                        ? `${expiredSupportCount} expired ${expiredSupportCount === 1 ? 'record is' : 'records are'} automatically hidden from public view until re-verified with a new review date.`
+                        : 'Flagged entries stay hidden from public view until re-verified and republished.'}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setTab('support')}
+                  className="h-9 px-4 rounded-lg bg-[#8B3A2B] text-white text-xs font-medium shrink-0 cursor-pointer hover:bg-[#742F22]"
+                >
+                  Review support directory
+                </button>
+              </div>
+            )}
+
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
               {[
                 { label: 'Articles', value: counts?.articles ?? 0 },
