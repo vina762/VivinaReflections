@@ -14,6 +14,20 @@ export function safeHttpsUrl(raw?: string | null): string | null {
   }
 }
 
+export function safeImageUrl(raw?: string | null): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (
+    (trimmed.startsWith('/assets/') || trimmed.startsWith('/src/assets/')) &&
+    !trimmed.includes('..') &&
+    !/\s/.test(trimmed)
+  ) {
+    return trimmed;
+  }
+  return safeHttpsUrl(trimmed);
+}
+
 export function safeTelHref(raw?: string | null): string | null {
   if (!raw) return null;
   const cleaned = raw.replace(/[^+\d]/g, '');

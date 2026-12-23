@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import express, { type Request, type Response, type NextFunction } from 'express';
+import crypto from 'crypto';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
@@ -9,6 +10,123 @@ const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
 const isProduction = process.env.NODE_ENV === 'production';
+
+// Load Firebase projectId from env or public firebase-applet-config.json (never logs secrets)
+function resolveFirebaseProjectId(): string {
+  if (process.env.FIREBASE_PROJECT_ID) return process.env.FIREBASE_PROJECT_ID.trim();
+  try {
+    const cfgPath = path.resolve(__dirname, 'firebase-applet-config.json');
+    if (fs.existsSync(cfgPath)) {
+      const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf8')) as { projectId?: unknown };
+      if (typeof parsed.projectId === 'string' && parsed.projectId.trim()) {
+        return parsed.projectId.trim();
+      }
+    }
+  } catch {
+    // ignore missing config
+  }
+  return '';
+}
+
+const FIREBASE_PROJECT_ID = resolveFirebaseProjectId();
+const GOOGLE_CERTS_URL =
+  'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
+
+let cachedCerts: { map: Record<string, string>; expiresAtMs: number } | null = null;
+
+async function fetchGooglePublicCerts(): Promise<Record<string, string>> {
+  const now = Date.now();
+  if (cachedCerts && now < cachedCerts.expiresAtMs) {
+    return cachedCerts.map;
+  }
+  const resp = await fetch(GOOGLE_CERTS_URL, { method: 'GET' });
+  if (!resp.ok) {
+    throw new Error('Failed to retrieve Google signing certificates.');
+  }
+  const data = (await resp.json()) as Record<string, string>;
+  const cacheControl = resp.headers.get('cache-control') || '';
+  const maxAgeMatch = /max-age=(\d+)/i.exec(cacheControl);
+  const ttlMs = maxAgeMatch ? Math.max(60_000, Number(maxAgeMatch[1]) * 1000) : 3_600_000;
+  cachedCerts = { map: data, expiresAtMs: now + ttlMs };
+  return data;
+}
+
+function base64UrlDecode(segment: string): Buffer {
+  const normalized = segment.replace(/-/g, '+').replace(/_/g, '/');
+  const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=');
+  return Buffer.from(padded, 'base64');
+}
+
+interface VerifiedTokenClaims {
+  uid: string;
+  email: string;
+  emailVerified: boolean;
+}
+
+async function verifyFirebaseIdToken(token: string): Promise<VerifiedTokenClaims> {
+  if (!FIREBASE_PROJECT_ID) {
+    throw new Error('Firebase project ID is not configured on the server.');
+  }
+  const parts = token.split('.');
+  if (parts.length !== 3) {
+    throw new Error('Malformed token.');
+  }
+  const [rawHeader, rawPayload, rawSig] = parts;
+  const header = JSON.parse(base64UrlDecode(rawHeader).toString('utf8')) as {
+    alg?: unknown;
+    kid?: unknown;
+  };
+  if (header.alg !== 'RS256' || typeof header.kid !== 'string' || !header.kid) {
+    throw new Error('Unsupported token algorithm or key.');
+  }
+
+  const certs = await fetchGooglePublicCerts();
+  const pem = certs[header.kid];
+  if (!pem) {
+    throw new Error('Signing key not found.');
+  }
+
+  const verifier = crypto.createVerify('RSA-SHA256');
+  verifier.update(`${rawHeader}.${rawPayload}`);
+  verifier.end();
+  const signature = base64UrlDecode(rawSig);
+  if (!verifier.verify(pem, signature)) {
+    throw new Error('Invalid token signature.');
+  }
+
+  const payload = JSON.parse(base64UrlDecode(rawPayload).toString('utf8')) as {
+    iss?: unknown;
+    aud?: unknown;
+    sub?: unknown;
+    exp?: unknown;
+    iat?: unknown;
+    email?: unknown;
+    email_verified?: unknown;
+  };
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (payload.iss !== `https://securetoken.google.com/${FIREBASE_PROJECT_ID}`) {
+    throw new Error('Invalid token issuer.');
+  }
+  if (payload.aud !== FIREBASE_PROJECT_ID) {
+    throw new Error('Invalid token audience.');
+  }
+  if (typeof payload.sub !== 'string' || !payload.sub || payload.sub.length > 128) {
+    throw new Error('Invalid token subject.');
+  }
+  if (typeof payload.exp !== 'number' || payload.exp <= nowSec) {
+    throw new Error('Token has expired.');
+  }
+  if (typeof payload.iat !== 'number' || payload.iat > nowSec + 60) {
+    throw new Error('Token issued-at time is invalid.');
+  }
+
+  return {
+    uid: payload.sub,
+    email: typeof payload.email === 'string' ? payload.email.toLowerCase() : '',
+    emailVerified: payload.email_verified === true,
+  };
+}
 
 // Bounded in-memory per-IP sliding-window rate limiter with periodic stale-entry eviction
 const rateBuckets = new Map<string, number[]>();
@@ -30,7 +148,7 @@ function pruneRateBuckets(now: number): void {
 const cleanupTimer = setInterval(() => pruneRateBuckets(Date.now()), 5 * 60 * 1000);
 cleanupTimer.unref();
 
-function isRateLimited(key: string): boolean {
+function isRateLimited(key: string, maxRequests: number = MAX_REQUESTS_PER_WINDOW): boolean {
   const now = Date.now();
   if (rateBuckets.size >= MAX_BUCKETS && !rateBuckets.has(key)) {
     pruneRateBuckets(now);
@@ -42,7 +160,7 @@ function isRateLimited(key: string): boolean {
   }
 
   const timestamps = (rateBuckets.get(key) || []).filter((ts) => now - ts < WINDOW_MS);
-  if (timestamps.length >= MAX_REQUESTS_PER_WINDOW) {
+  if (timestamps.length >= maxRequests) {
     rateBuckets.set(key, timestamps);
     return true;
   }
@@ -221,6 +339,45 @@ async function startServer() {
       validated: true,
       message: 'Newsletter subscription passed server-side validation.',
     });
+  });
+
+  // Server-side Firebase ID token verification for authenticated administrator sessions.
+  // Requires no IAM credentials; Firestore security rules remain authoritative on all data access.
+  app.post('/api/admin/verify', requireSameOrigin, async (req: Request, res: Response) => {
+    const ip = req.ip || 'unknown';
+    if (isRateLimited(`admin_verify:${ip}`, 30)) {
+      res.status(429).json({ error: 'Too many verification attempts. Please wait a few minutes.' });
+      return;
+    }
+
+    const authHeader = req.get('authorization') || '';
+    if (!authHeader.startsWith('Bearer ')) {
+      res.status(401).json({ error: 'Authentication token required.' });
+      return;
+    }
+
+    const token = authHeader.slice('Bearer '.length).trim();
+    if (!token || token.length > 8192) {
+      res.status(401).json({ error: 'Invalid authentication token.' });
+      return;
+    }
+
+    try {
+      const claims = await verifyFirebaseIdToken(token);
+      if (!claims.emailVerified || !claims.email) {
+        res.status(403).json({ error: 'A verified email address is required for administrator access.' });
+        return;
+      }
+      res.status(200).json({
+        ok: true,
+        uid: claims.uid,
+        email: claims.email,
+        emailVerified: claims.emailVerified,
+        verifiedAt: new Date().toISOString(),
+      });
+    } catch {
+      res.status(401).json({ error: 'Session token could not be verified. Please sign in again.' });
+    }
   });
 
   // Never allow unknown API routes to fall through to HTML

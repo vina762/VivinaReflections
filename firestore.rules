@@ -147,6 +147,21 @@ service cloud.firestore {
       return val in ['draft', 'published', 'needs_review', 'archived'];
     }
 
+    function isValidContentStatus(val) {
+      return val in ['draft', 'in_review', 'published', 'archived'];
+    }
+
+    function hasValidReviewFields(data) {
+      return (!('reviewNotes' in data) || (data.reviewNotes is string && data.reviewNotes.size() <= 1000))
+        && (!('reviewedByUid' in data) || data.reviewedByUid == '' || isValidId(data.reviewedByUid));
+    }
+
+    function isValidPromptList(val) {
+      return val is list
+        && val.size() <= 20
+        && (val.size() == 0 || (val[0] is string && val[0].size() <= 400));
+    }
+
     function isValidSupportCategory(val) {
       return val in [
         'Crisis & Emotional Support',
@@ -187,7 +202,8 @@ service cloud.firestore {
         && isValidPathwayIds(data.pathwayIds)
         && data.publishedLabel is string && data.publishedLabel.size() <= 80
         && data.isSample is bool
-        && data.status in ['draft', 'published']
+        && data.status in ['draft', 'in_review', 'published', 'archived']
+        && hasValidReviewFields(data)
         && isValidId(data.authorUid)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -210,7 +226,8 @@ service cloud.firestore {
         && data.featured is bool
         && isValidPathwayIds(data.pathwayIds)
         && data.isSample is bool
-        && data.status in ['draft', 'published']
+        && isValidContentStatus(data.status)
+        && hasValidReviewFields(data)
         && isValidId(data.authorUid)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -230,7 +247,8 @@ service cloud.firestore {
         && data.featured is bool
         && isValidPathwayIds(data.pathwayIds)
         && data.isSample is bool
-        && data.status in ['draft', 'published']
+        && isValidContentStatus(data.status)
+        && hasValidReviewFields(data)
         && isValidId(data.authorUid)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -245,9 +263,77 @@ service cloud.firestore {
         && isValidPathwayIds(data.pathwayIds)
         && isOptionalHttpsUrl(data.externalUrl)
         && data.pendingVerification is bool
-        && data.status in ['draft', 'published']
+        && isValidContentStatus(data.status)
+        && hasValidReviewFields(data)
         && isValidId(data.authorUid)
         && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidJournal(data) {
+      return data.title is string && data.title.size() >= 2 && data.title.size() <= 200
+        && data.subtitle is string && data.subtitle.size() <= 200
+        && data.description is string && data.description.size() >= 2 && data.description.size() <= 600
+        && data.tier in ['free', 'upcoming_paid', 'free_exercise', 'free_audio']
+        && data.availabilityLabel is string && data.availabilityLabel.size() <= 80
+        && data.formatLabel is string && data.formatLabel.size() <= 120
+        && isOptionalImageUrl(data.imageUrl)
+        && isOptionalHttpsUrl(data.downloadUrl)
+        && isValidPromptList(data.prompts)
+        && data.featured is bool
+        && isValidContentStatus(data.status)
+        && hasValidReviewFields(data)
+        && isValidId(data.authorUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReflectionExercise(data) {
+      return data.title is string && data.title.size() >= 2 && data.title.size() <= 200
+        && (data.category == '' || isValidBlogCategory(data.category))
+        && data.prompt is string && data.prompt.size() >= 5 && data.prompt.size() <= 800
+        && data.guidance is string && data.guidance.size() <= 1500
+        && data.estimatedMinutes is int && data.estimatedMinutes >= 1 && data.estimatedMinutes <= 60
+        && isValidPathwayIds(data.pathwayIds)
+        && isValidContentStatus(data.status)
+        && hasValidReviewFields(data)
+        && isValidId(data.authorUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMediaAsset(data) {
+      return data.title is string && data.title.size() >= 2 && data.title.size() <= 200
+        && data.assetType in ['image', 'audio', 'document']
+        && data.url is string && data.url.size() >= 5 && data.url.size() <= 500
+          && (data.url.matches('^https://[^\\s]+$')
+            || data.url.matches('^/src/assets/[^\\s]+$')
+            || data.url.matches('^/assets/[^\\s]+$'))
+        && data.storagePath is string && data.storagePath.size() <= 300
+        && data.altText is string && data.altText.size() <= 300
+        && data.caption is string && data.caption.size() <= 400
+        && data.mimeType is string && data.mimeType.size() <= 120
+        && data.sizeBytes is int && data.sizeBytes >= 0 && data.sizeBytes <= 104857600
+        && data.status in ['draft', 'published', 'archived']
+        && isValidId(data.authorUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSiteSettings(data) {
+      return data.siteTitle is string && data.siteTitle.size() >= 2 && data.siteTitle.size() <= 100
+        && data.tagline is string && data.tagline.size() <= 200
+        && data.centralMessage is string && data.centralMessage.size() <= 400
+        && isOptionalEmail(data.contactEmail)
+        && data.announcementEnabled is bool
+        && data.announcementText is string && data.announcementText.size() <= 300
+        && data.emergencyBannerHeading is string && data.emergencyBannerHeading.size() <= 120
+        && data.emergencyBannerNote is string && data.emergencyBannerNote.size() <= 600
+        && data.seoDescription is string && data.seoDescription.size() <= 320
+        && isOptionalHttpsUrl(data.instagramUrl)
+        && isOptionalHttpsUrl(data.youtubeUrl)
+        && isOptionalHttpsUrl(data.podcastUrl)
+        && isValidId(data.updatedByUid)
         && data.updatedAt is timestamp;
     }
 
@@ -371,7 +457,8 @@ service cloud.firestore {
         && incoming().keys().hasOnly([
           'slug', 'title', 'category', 'excerpt', 'body', 'pullQuote',
           'readingTimeMinutes', 'imageUrl', 'featured', 'pathwayIds',
-          'publishedLabel', 'isSample', 'status', 'authorUid', 'createdAt', 'updatedAt'
+          'publishedLabel', 'isSample', 'status', 'reviewNotes', 'reviewedByUid',
+          'authorUid', 'createdAt', 'updatedAt'
         ])
         && incoming().authorUid == request.auth.uid
         && incoming().createdAt == request.time
@@ -386,7 +473,7 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'slug', 'title', 'category', 'excerpt', 'body', 'pullQuote',
           'readingTimeMinutes', 'imageUrl', 'featured', 'pathwayIds',
-          'publishedLabel', 'isSample', 'status', 'updatedAt'
+          'publishedLabel', 'isSample', 'status', 'reviewNotes', 'reviewedByUid', 'updatedAt'
         ]);
 
       allow delete: if isValidId(articleId) && isAdmin();
@@ -412,7 +499,8 @@ service cloud.firestore {
           'title', 'series', 'category', 'episodeNumber', 'description', 'transcriptSummary',
           'transcript', 'exercisePrompt', 'relatedArticleIds',
           'durationSeconds', 'durationLabel', 'audioUrl', 'featured', 'pathwayIds',
-          'isSample', 'status', 'authorUid', 'createdAt', 'updatedAt'
+          'isSample', 'status', 'reviewNotes', 'reviewedByUid',
+          'authorUid', 'createdAt', 'updatedAt'
         ])
         && incoming().authorUid == request.auth.uid
         && incoming().createdAt == request.time
@@ -428,7 +516,7 @@ service cloud.firestore {
           'title', 'series', 'category', 'episodeNumber', 'description', 'transcriptSummary',
           'transcript', 'exercisePrompt', 'relatedArticleIds',
           'durationSeconds', 'durationLabel', 'audioUrl', 'featured', 'pathwayIds',
-          'isSample', 'status', 'updatedAt'
+          'isSample', 'status', 'reviewNotes', 'reviewedByUid', 'updatedAt'
         ]);
 
       allow delete: if isValidId(episodeId) && isAdmin();
@@ -454,7 +542,7 @@ service cloud.firestore {
           'title', 'series', 'category', 'description', 'videoDescription',
           'transcript', 'relatedArticleIds', 'youtubeId', 'durationLabel',
           'imageUrl', 'featured', 'pathwayIds', 'isSample', 'status',
-          'authorUid', 'createdAt', 'updatedAt'
+          'reviewNotes', 'reviewedByUid', 'authorUid', 'createdAt', 'updatedAt'
         ])
         && incoming().authorUid == request.auth.uid
         && incoming().createdAt == request.time
@@ -469,7 +557,8 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'title', 'series', 'category', 'description', 'videoDescription',
           'transcript', 'relatedArticleIds', 'youtubeId', 'durationLabel',
-          'imageUrl', 'featured', 'pathwayIds', 'isSample', 'status', 'updatedAt'
+          'imageUrl', 'featured', 'pathwayIds', 'isSample', 'status',
+          'reviewNotes', 'reviewedByUid', 'updatedAt'
         ]);
 
       allow delete: if isValidId(videoId) && isAdmin();
@@ -494,7 +583,7 @@ service cloud.firestore {
         && incoming().keys().hasOnly([
           'title', 'type', 'description', 'availabilityLabel', 'isFree',
           'pathwayIds', 'externalUrl', 'pendingVerification', 'status',
-          'authorUid', 'createdAt', 'updatedAt'
+          'reviewNotes', 'reviewedByUid', 'authorUid', 'createdAt', 'updatedAt'
         ])
         && incoming().authorUid == request.auth.uid
         && incoming().createdAt == request.time
@@ -508,10 +597,165 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'title', 'type', 'description', 'availabilityLabel', 'isFree',
-          'pathwayIds', 'externalUrl', 'pendingVerification', 'status', 'updatedAt'
+          'pathwayIds', 'externalUrl', 'pendingVerification', 'status',
+          'reviewNotes', 'reviewedByUid', 'updatedAt'
         ]);
 
       allow delete: if isValidId(resourceId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // /journals/{journalId} — Published public; draft/in_review/archived admin
+    // -------------------------------------------------------------------------
+    match /journals/{journalId} {
+      allow get: if isValidId(journalId)
+        && (existing().status == 'published' || isAdmin());
+      allow list: if existing().status == 'published' || isAdmin();
+
+      allow create: if isValidId(journalId)
+        && isAdmin()
+        && isValidJournal(incoming())
+        && incoming().keys().hasAll([
+          'title', 'subtitle', 'description', 'tier', 'availabilityLabel',
+          'formatLabel', 'imageUrl', 'downloadUrl', 'prompts', 'featured',
+          'status', 'authorUid', 'createdAt', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'title', 'subtitle', 'description', 'tier', 'availabilityLabel',
+          'formatLabel', 'imageUrl', 'downloadUrl', 'prompts', 'featured',
+          'status', 'reviewNotes', 'reviewedByUid', 'authorUid', 'createdAt', 'updatedAt'
+        ])
+        && incoming().authorUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(journalId)
+        && isValidJournal(incoming())
+        && isAdmin()
+        && incoming().authorUid == existing().authorUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'subtitle', 'description', 'tier', 'availabilityLabel',
+          'formatLabel', 'imageUrl', 'downloadUrl', 'prompts', 'featured',
+          'status', 'reviewNotes', 'reviewedByUid', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(journalId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // /reflection_exercises/{exerciseId} — Published public; others admin only
+    // -------------------------------------------------------------------------
+    match /reflection_exercises/{exerciseId} {
+      allow get: if isValidId(exerciseId)
+        && (existing().status == 'published' || isAdmin());
+      allow list: if existing().status == 'published' || isAdmin();
+
+      allow create: if isValidId(exerciseId)
+        && isAdmin()
+        && isValidReflectionExercise(incoming())
+        && incoming().keys().hasAll([
+          'title', 'category', 'prompt', 'guidance', 'estimatedMinutes',
+          'pathwayIds', 'status', 'authorUid', 'createdAt', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'title', 'category', 'prompt', 'guidance', 'estimatedMinutes',
+          'pathwayIds', 'status', 'reviewNotes', 'reviewedByUid',
+          'authorUid', 'createdAt', 'updatedAt'
+        ])
+        && incoming().authorUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(exerciseId)
+        && isValidReflectionExercise(incoming())
+        && isAdmin()
+        && incoming().authorUid == existing().authorUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'category', 'prompt', 'guidance', 'estimatedMinutes',
+          'pathwayIds', 'status', 'reviewNotes', 'reviewedByUid', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(exerciseId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // /media_assets/{assetId} — Internal catalog, strictly admin only
+    // -------------------------------------------------------------------------
+    match /media_assets/{assetId} {
+      allow get: if isValidId(assetId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidId(assetId)
+        && isAdmin()
+        && isValidMediaAsset(incoming())
+        && incoming().keys().hasAll([
+          'title', 'assetType', 'url', 'storagePath', 'altText', 'caption',
+          'mimeType', 'sizeBytes', 'status', 'authorUid', 'createdAt', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'title', 'assetType', 'url', 'storagePath', 'altText', 'caption',
+          'mimeType', 'sizeBytes', 'status', 'authorUid', 'createdAt', 'updatedAt'
+        ])
+        && incoming().authorUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(assetId)
+        && isValidMediaAsset(incoming())
+        && isAdmin()
+        && incoming().authorUid == existing().authorUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'assetType', 'url', 'storagePath', 'altText', 'caption',
+          'mimeType', 'sizeBytes', 'status', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(assetId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // /site_settings/{settingId} — Public non-sensitive branding; admin write
+    // -------------------------------------------------------------------------
+    match /site_settings/{settingId} {
+      allow get: if settingId == 'general';
+      allow list: if isAdmin();
+
+      allow create: if settingId == 'general'
+        && isAdmin()
+        && isValidSiteSettings(incoming())
+        && incoming().keys().hasAll([
+          'siteTitle', 'tagline', 'centralMessage', 'contactEmail',
+          'announcementEnabled', 'announcementText', 'emergencyBannerHeading',
+          'emergencyBannerNote', 'seoDescription', 'instagramUrl',
+          'youtubeUrl', 'podcastUrl', 'updatedByUid', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'siteTitle', 'tagline', 'centralMessage', 'contactEmail',
+          'announcementEnabled', 'announcementText', 'emergencyBannerHeading',
+          'emergencyBannerNote', 'seoDescription', 'instagramUrl',
+          'youtubeUrl', 'podcastUrl', 'updatedByUid', 'updatedAt'
+        ])
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time;
+
+      allow update: if settingId == 'general'
+        && isAdmin()
+        && isValidSiteSettings(incoming())
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'siteTitle', 'tagline', 'centralMessage', 'contactEmail',
+          'announcementEnabled', 'announcementText', 'emergencyBannerHeading',
+          'emergencyBannerNote', 'seoDescription', 'instagramUrl',
+          'youtubeUrl', 'podcastUrl', 'updatedByUid', 'updatedAt'
+        ]);
+
+      allow delete: if false;
     }
 
     // -------------------------------------------------------------------------

@@ -4,8 +4,13 @@ import { NewsletterForm } from '../components/NewsletterForm';
 import { isValidEmail } from '../utils/url';
 import { submitEnquiry } from '../firebase/contentService';
 import { isQuotaError } from '../firebase/config';
+import type { PageId } from '../types';
 
-export function ContactPage() {
+interface ContactPageProps {
+  onNavigate?: (page: PageId) => void;
+}
+
+export function ContactPage({ onNavigate }: ContactPageProps) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [subject, setSubject] = useState('');
@@ -167,6 +172,9 @@ export function ContactPage() {
             <label htmlFor="contact-message" className="block text-xs tracking-wide text-[#554B43] mb-1.5">
               Message <span className="text-[#876E44]">*</span>
             </label>
+            <p className="text-xs text-[#6B6256] mb-2 leading-relaxed">
+              Please do not include sensitive medical, psychiatric, or emergency crisis details in this form.
+            </p>
             <textarea
               id="contact-message"
               required
@@ -192,7 +200,22 @@ export function ContactPage() {
             />
             <span>
               I understand that my enquiry is strictly private, validated securely, never displayed
-              publicly, and will only be used by authorised administrators to respond to my message.
+              publicly, and will only be used by authorised administrators to respond to my message,
+              as described in the{' '}
+              {onNavigate ? (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('privacy')}
+                  className="underline text-[#1F4020] hover:text-[#7D5D1E] cursor-pointer"
+                >
+                  Privacy Policy
+                </button>
+              ) : (
+                <a href="/privacy" className="underline text-[#1F4020] hover:text-[#7D5D1E]">
+                  Privacy Policy
+                </a>
+              )}
+              .
             </span>
           </label>
 
@@ -233,6 +256,24 @@ export function ContactPage() {
               Enquiries are pre-checked for spam and rate limits, then stored in a write-only
               Firestore collection accessible strictly to verified, allowlisted administrators.
             </p>
+            {onNavigate && (
+              <div className="mt-4 pt-3 border-t border-[#554B43]/12 flex flex-wrap gap-x-4 gap-y-1.5 text-xs">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('privacy')}
+                  className="text-[#1F4020] hover:underline font-medium cursor-pointer"
+                >
+                  Unsubscribe or remove my data
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('disclaimer')}
+                  className="text-[#554B43] hover:text-[#1F4020] hover:underline cursor-pointer"
+                >
+                  Non-Clinical Disclaimer
+                </button>
+              </div>
+            )}
           </section>
 
           <section>

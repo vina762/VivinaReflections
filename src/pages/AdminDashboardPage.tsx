@@ -3,24 +3,31 @@ import {
   AlertTriangle,
   ArrowLeft,
   Check,
+  ClipboardCheck,
   Database,
+  Download,
   LogOut,
   RefreshCw,
   ShieldCheck,
   Trash2,
   UserPlus,
 } from 'lucide-react';
-import type { NavigateOptions, PageId } from '../types';
+import type { NavigateOptions, PageId, SiteSettings } from '../types';
 import { useFirebaseAuth } from '../firebase/AuthContext';
 import { isQuotaError, OWNER_ADMIN_EMAIL } from '../firebase/config';
 import {
   addAdminMember,
+  DEFAULT_SITE_SETTINGS,
   deleteEnquiry,
   deleteSubscriber,
   fetchAdminCounts,
+  fetchSiteSettings,
   listAdminArticles,
   listAdminAudio,
   listAdminEnquiries,
+  listAdminExercises,
+  listAdminJournals,
+  listAdminMediaAssets,
   listAdminResources,
   listAdmins,
   listAdminSubscribers,
@@ -30,12 +37,16 @@ import {
   seedSampleEditorialContent,
   updateEnquiryStatus,
   updateSubscriberStatus,
+  verifyAdminSessionWithServer,
   type AdminDashboardCounts,
   type AdminMemberRecord,
   type ContactEnquiryRecord,
   type NewsletterRecord,
   type StoredArticle,
   type StoredAudioEpisode,
+  type StoredJournal,
+  type StoredMediaAsset,
+  type StoredReflectionExercise,
   type StoredResourceItem,
   type StoredSupportEntry,
   type StoredVideoEntry,
@@ -47,7 +58,14 @@ import {
   SupportManager,
   VideosManager,
 } from '../components/admin/AdminContentManagers';
-import { PATTERNS } from '../firebase/validators';
+import {
+  JournalsManager,
+  MediaLibraryManager,
+  ReflectionExercisesManager,
+  ReviewQueuePanel,
+  WebsiteSettingsManager,
+} from '../components/admin/NewSectionManagers';
+import { PATTERNS, sanitizeCsvCell } from '../firebase/validators';
 import { getSupportEffectiveStatus, needsAdminAttention } from '../utils/supportVerification';
 
 interface AdminDashboardPageProps {
@@ -57,13 +75,18 @@ interface AdminDashboardPageProps {
 
 type AdminTab =
   | 'overview'
+  | 'review'
   | 'articles'
   | 'audio'
   | 'videos'
+  | 'journals'
+  | 'exercises'
   | 'resources'
   | 'support'
+  | 'media'
   | 'enquiries'
   | 'newsletter'
+  | 'settings'
   | 'admins';
 
 export function AdminDashboardPage({
@@ -84,12 +107,18 @@ export function AdminDashboardPage({
   const [tab, setTab] = useState<AdminTab>('overview');
   const [loading, setLoading] = useState(false);
   const [feedback, setFeedback] = useState<{ msg: string; isError: boolean } | null>(null);
+  const [serverVerified, setServerVerified] = useState<'pending' | 'verified' | 'unverified'>('pending');
+
   const [counts, setCounts] = useState<AdminDashboardCounts | null>(null);
   const [articles, setArticles] = useState<StoredArticle[]>([]);
   const [audio, setAudio] = useState<StoredAudioEpisode[]>([]);
   const [videos, setVideos] = useState<StoredVideoEntry[]>([]);
+  const [journals, setJournals] = useState<StoredJournal[]>([]);
+  const [exercises, setExercises] = useState<StoredReflectionExercise[]>([]);
   const [resources, setResources] = useState<StoredResourceItem[]>([]);
   const [support, setSupport] = useState<StoredSupportEntry[]>([]);
+  const [mediaAssets, setMediaAssets] = useState<StoredMediaAsset[]>([]);
+  const [siteSettings, setSiteSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
   const [enquiries, setEnquiries] = useState<ContactEnquiryRecord[]>([]);
   const [subscribers, setSubscribers] = useState<NewsletterRecord[]>([]);
   const [admins, setAdmins] = useState<AdminMemberRecord[]>([]);
@@ -105,17 +134,46 @@ export function AdminDashboardPage({
     setFeedback({ msg, isError });
   }, []);
 
+  // Verify the Firebase ID token server-side via POST /api/admin/verify
+  useEffect(() => {
+    if (!authReady || !user || !isAdmin) {
+      setServerVerified('pending');
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        const token = await user.getIdToken();
+        const result = await verifyAdminSessionWithServer(token);
+        if (!cancelled) {
+          setServerVerified(result.ok ? 'verified' : 'unverified');
+        }
+      } catch {
+        if (!cancelled) {
+          setServerVerified('unverified');
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, user, isAdmin]);
+
   const refreshData = useCallback(async (syncPublic = false) => {
     if (!authReady || !user || !isAdmin) return;
     setLoading(true);
     try {
-      const [c, a, au, v, r, s, e, sub, ad] = await Promise.all([
+      const [c, a, au, v, j, ex, r, s, m, cfg, e, sub, ad] = await Promise.all([
         fetchAdminCounts(),
         listAdminArticles(),
         listAdminAudio(),
         listAdminVideos(),
+        listAdminJournals(),
+        listAdminExercises(),
         listAdminResources(),
         listAdminSupport(),
+        listAdminMediaAssets(),
+        fetchSiteSettings(),
         listAdminEnquiries(),
         listAdminSubscribers(),
         listAdmins(),
@@ -124,8 +182,12 @@ export function AdminDashboardPage({
       setArticles(a);
       setAudio(au);
       setVideos(v);
+      setJournals(j);
+      setExercises(ex);
       setResources(r);
       setSupport(s);
+      setMediaAssets(m);
+      setSiteSettings(cfg);
       setEnquiries(e);
       setSubscribers(sub);
       setAdmins(ad);
@@ -165,6 +227,25 @@ export function AdminDashboardPage({
     } finally {
       setSeeding(false);
     }
+  };
+
+  const handleExportSubscribersCsv = () => {
+    const header = ['Name', 'Email', 'Source', 'Status', 'Consent'].map(sanitizeCsvCell).join(',');
+    const rows = subscribers.map((sub) =>
+      [sub.name, sub.email, sub.source, sub.status, sub.consent ? 'Yes' : 'No']
+        .map(sanitizeCsvCell)
+        .join(',')
+    );
+    const csv = [header, ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'vivina-reflections-subscribers.csv';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
   };
 
   const handleAddAdmin = async (e: FormEvent) => {
@@ -221,8 +302,9 @@ export function AdminDashboardPage({
           </h1>
           <p className="mt-4 text-[15px] leading-[1.8] text-[#4A423A]">
             Only verified, explicitly allowlisted administrator accounts may manage articles, audio,
-            video, resources, verified support listings, enquiries, or newsletter subscribers.
-            Every read and write is enforced by Firestore security rules.
+            video, journals, exercises, resources, verified support listings, media, settings,
+            enquiries, or newsletter subscribers. Every read and write is enforced by server-side
+            verification and Firestore security rules.
           </p>
           {authError && (
             <p role="alert" className="mt-4 text-sm text-[#8B3A2B]">
@@ -294,20 +376,37 @@ export function AdminDashboardPage({
     (entry) => getSupportEffectiveStatus(entry) === 'expired_review_required'
   ).length;
   const supportAttentionCount = support.filter((entry) => needsAdminAttention(entry)).length;
+  const inReviewEditorialCount =
+    articles.filter((i) => i.status === 'in_review').length +
+    audio.filter((i) => i.status === 'in_review').length +
+    videos.filter((i) => i.status === 'in_review').length +
+    journals.filter((i) => i.status === 'in_review').length +
+    exercises.filter((i) => i.status === 'in_review').length +
+    resources.filter((i) => i.status === 'in_review').length;
+  const totalReviewBadge = inReviewEditorialCount + supportAttentionCount;
 
   const tabs: { id: AdminTab; label: string; badge?: number }[] = [
     { id: 'overview', label: 'Overview' },
+    {
+      id: 'review',
+      label: 'Review Queue',
+      badge: totalReviewBadge > 0 ? totalReviewBadge : undefined,
+    },
     { id: 'articles', label: `Articles (${counts?.articles ?? 0})` },
     { id: 'audio', label: `Audio (${counts?.audio ?? 0})` },
     { id: 'videos', label: `Videos (${counts?.videos ?? 0})` },
+    { id: 'journals', label: `Journals (${counts?.journals ?? 0})` },
+    { id: 'exercises', label: `Exercises (${counts?.exercises ?? 0})` },
     { id: 'resources', label: `Resources (${counts?.resources ?? 0})` },
     {
       id: 'support',
       label: `Support (${counts?.support ?? 0})`,
       badge: supportAttentionCount > 0 ? supportAttentionCount : undefined,
     },
+    { id: 'media', label: `Media (${counts?.media ?? 0})` },
     { id: 'enquiries', label: `Enquiries (${counts?.enquiries ?? 0})` },
     { id: 'newsletter', label: `Newsletter (${counts?.subscribers ?? 0})` },
+    { id: 'settings', label: 'Settings' },
     { id: 'admins', label: `Admins (${counts?.admins ?? 0})` },
   ];
 
@@ -321,7 +420,21 @@ export function AdminDashboardPage({
           <h1 className="font-serif text-3xl sm:text-4xl text-[#1F4020]">
             Administrator Dashboard
           </h1>
-          <p className="mt-1 text-sm text-[#4A423A]">Signed in as {user.email}</p>
+          <div className="mt-1.5 flex flex-wrap items-center gap-3 text-sm text-[#4A423A]">
+            <span>Signed in as {user.email}</span>
+            {serverVerified === 'verified' && (
+              <span className="inline-flex items-center gap-1 text-xs font-medium text-[#1F4020] bg-[#EBF2E8] border border-[#566B50]/30 rounded-full px-2.5 py-0.5">
+                <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                Server-verified session
+              </span>
+            )}
+            {serverVerified === 'unverified' && (
+              <span className="inline-flex items-center gap-1 text-xs font-medium text-[#7D5D1E] bg-[#FCF5E5] border border-[#C59B42]/45 rounded-full px-2.5 py-0.5">
+                <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
+                Session token check pending
+              </span>
+            )}
+          </div>
         </div>
 
         <div className="flex flex-wrap gap-2.5">
@@ -400,6 +513,33 @@ export function AdminDashboardPage({
       <div className="mt-8">
         {tab === 'overview' && (
           <div className="space-y-8">
+            {inReviewEditorialCount > 0 && (
+              <div
+                role="status"
+                className="rounded-xl border border-[#C59B42]/55 bg-[#FCF5E5] px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-sm text-[#554B43]"
+              >
+                <div className="flex items-start gap-3">
+                  <ClipboardCheck className="w-5 h-5 text-[#7D5D1E] shrink-0 mt-0.5" aria-hidden="true" />
+                  <div>
+                    <p className="font-bold text-[#1F4020]">
+                      {inReviewEditorialCount} editorial{' '}
+                      {inReviewEditorialCount === 1 ? 'item is' : 'items are'} awaiting review
+                    </p>
+                    <p className="text-xs leading-relaxed mt-0.5">
+                      Preview, approve to publish publicly, or return to draft with revision notes.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setTab('review')}
+                  className="h-9 px-4 rounded-lg bg-[#7D5D1E] text-white text-xs font-medium shrink-0 cursor-pointer hover:bg-[#654A17]"
+                >
+                  Open Review Queue
+                </button>
+              </div>
+            )}
+
             {supportAttentionCount > 0 && (
               <div
                 role="alert"
@@ -430,21 +570,30 @@ export function AdminDashboardPage({
               </div>
             )}
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-4">
               {[
-                { label: 'Articles', value: counts?.articles ?? 0 },
-                { label: 'Audio', value: counts?.audio ?? 0 },
-                { label: 'Videos', value: counts?.videos ?? 0 },
-                { label: 'Resources', value: counts?.resources ?? 0 },
-                { label: 'Support entries', value: counts?.support ?? 0 },
-                { label: 'Enquiries', value: counts?.enquiries ?? 0 },
-                { label: 'Subscribers', value: counts?.subscribers ?? 0 },
-                { label: 'Admins', value: counts?.admins ?? 0 },
+                { label: 'Articles', value: counts?.articles ?? 0, target: 'articles' as AdminTab },
+                { label: 'Audio', value: counts?.audio ?? 0, target: 'audio' as AdminTab },
+                { label: 'Videos', value: counts?.videos ?? 0, target: 'videos' as AdminTab },
+                { label: 'Journals', value: counts?.journals ?? 0, target: 'journals' as AdminTab },
+                { label: 'Exercises', value: counts?.exercises ?? 0, target: 'exercises' as AdminTab },
+                { label: 'Resources', value: counts?.resources ?? 0, target: 'resources' as AdminTab },
+                { label: 'Support entries', value: counts?.support ?? 0, target: 'support' as AdminTab },
+                { label: 'Media assets', value: counts?.media ?? 0, target: 'media' as AdminTab },
+                { label: 'Enquiries', value: counts?.enquiries ?? 0, target: 'enquiries' as AdminTab },
+                { label: 'Subscribers', value: counts?.subscribers ?? 0, target: 'newsletter' as AdminTab },
+                { label: 'In review', value: totalReviewBadge, target: 'review' as AdminTab },
+                { label: 'Admins', value: counts?.admins ?? 0, target: 'admins' as AdminTab },
               ].map((stat) => (
-                <div key={stat.label} className="bg-white rounded-xl border border-[#C9AF7A]/60 p-5">
+                <button
+                  key={stat.label}
+                  type="button"
+                  onClick={() => setTab(stat.target)}
+                  className="text-left bg-white hover:bg-[#FAF6EE] transition-colors rounded-xl border border-[#C9AF7A]/60 p-5 cursor-pointer"
+                >
                   <p className="text-xs text-[#7D5D1E] uppercase tracking-wide">{stat.label}</p>
                   <p className="mt-2 font-serif text-3xl text-[#1F4020] tabular-nums">{stat.value}</p>
-                </div>
+                </button>
               ))}
             </div>
 
@@ -470,6 +619,22 @@ export function AdminDashboardPage({
               </button>
             </div>
           </div>
+        )}
+
+        {tab === 'review' && (
+          <ReviewQueuePanel
+            adminUid={user.uid}
+            articles={articles}
+            audio={audio}
+            videos={videos}
+            journals={journals}
+            exercises={exercises}
+            resources={resources}
+            support={support}
+            onOpenSupport={() => setTab('support')}
+            onChanged={() => refreshData(true)}
+            onFeedback={showFeedback}
+          />
         )}
 
         {tab === 'articles' && (
@@ -501,6 +666,24 @@ export function AdminDashboardPage({
           />
         )}
 
+        {tab === 'journals' && (
+          <JournalsManager
+            adminUid={user.uid}
+            items={journals}
+            onChanged={() => refreshData(true)}
+            onFeedback={showFeedback}
+          />
+        )}
+
+        {tab === 'exercises' && (
+          <ReflectionExercisesManager
+            adminUid={user.uid}
+            items={exercises}
+            onChanged={() => refreshData(true)}
+            onFeedback={showFeedback}
+          />
+        )}
+
         {tab === 'resources' && (
           <ResourcesManager
             adminUid={user.uid}
@@ -514,6 +697,24 @@ export function AdminDashboardPage({
           <SupportManager
             adminUid={user.uid}
             items={support}
+            onChanged={() => refreshData(true)}
+            onFeedback={showFeedback}
+          />
+        )}
+
+        {tab === 'media' && (
+          <MediaLibraryManager
+            adminUid={user.uid}
+            items={mediaAssets}
+            onChanged={() => refreshData(false)}
+            onFeedback={showFeedback}
+          />
+        )}
+
+        {tab === 'settings' && (
+          <WebsiteSettingsManager
+            adminUid={user.uid}
+            initialSettings={siteSettings}
             onChanged={() => refreshData(true)}
             onFeedback={showFeedback}
           />
@@ -578,7 +779,19 @@ export function AdminDashboardPage({
 
         {tab === 'newsletter' && (
           <div className="space-y-4">
-            <h2 className="font-serif text-2xl text-[#1F4020]">Private Newsletter Subscribers ({subscribers.length})</h2>
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <h2 className="font-serif text-2xl text-[#1F4020]">Private Newsletter Subscribers ({subscribers.length})</h2>
+              {subscribers.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleExportSubscribersCsv}
+                  className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg border border-[#C9AF7A]/70 text-xs font-medium text-[#2B2621] hover:bg-[#F7F2E7] cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Export CSV</span>
+                </button>
+              )}
+            </div>
             <div className="divide-y divide-[#E6DDC9] bg-white rounded-xl border border-[#C9AF7A]/60">
               {subscribers.length === 0 && <p className="p-6 text-sm text-[#4A423A]">No subscribers recorded yet.</p>}
               {subscribers.map((sub) => (

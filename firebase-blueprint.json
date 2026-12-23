@@ -653,6 +653,105 @@
         }
       },
       "required": ["name", "email", "consent", "source", "status", "createdAt", "updatedAt"]
+    },
+    "Journal": {
+      "title": "Journal",
+      "description": "Free or upcoming paid journal entry shown on Your Journey. Public read requires status == 'published'.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "subtitle": { "type": "string", "maxLength": 200 },
+        "description": { "type": "string", "minLength": 2, "maxLength": 600 },
+        "tier": { "type": "string", "enum": ["free", "upcoming_paid", "free_exercise", "free_audio"] },
+        "availabilityLabel": { "type": "string", "maxLength": 80 },
+        "formatLabel": { "type": "string", "maxLength": 120 },
+        "imageUrl": { "type": "string", "maxLength": 500, "pattern": "^(|https://[^\\s]+|/src/assets/[^\\s]+|/assets/[^\\s]+)$" },
+        "downloadUrl": { "type": "string", "maxLength": 500, "pattern": "^(|https://[^\\s]+)$" },
+        "prompts": { "type": "array", "description": "Up to 20 guided prompts." },
+        "featured": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["draft", "in_review", "published", "archived"] },
+        "reviewNotes": { "type": "string", "maxLength": 1000 },
+        "reviewedByUid": { "type": "string", "maxLength": 128 },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title", "subtitle", "description", "tier", "availabilityLabel", "formatLabel",
+        "imageUrl", "downloadUrl", "prompts", "featured", "status", "authorUid", "createdAt", "updatedAt"
+      ]
+    },
+    "ReflectionExercise": {
+      "title": "ReflectionExercise",
+      "description": "Guided reflection exercise for visitors. Public read requires status == 'published'.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "category": { "type": "string", "maxLength": 80 },
+        "prompt": { "type": "string", "minLength": 5, "maxLength": 800 },
+        "guidance": { "type": "string", "maxLength": 1500 },
+        "estimatedMinutes": { "type": "integer" },
+        "pathwayIds": { "type": "array" },
+        "status": { "type": "string", "enum": ["draft", "in_review", "published", "archived"] },
+        "reviewNotes": { "type": "string", "maxLength": 1000 },
+        "reviewedByUid": { "type": "string", "maxLength": 128 },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title", "category", "prompt", "guidance", "estimatedMinutes", "pathwayIds",
+        "status", "authorUid", "createdAt", "updatedAt"
+      ]
+    },
+    "MediaAsset": {
+      "title": "MediaAsset",
+      "description": "Internal media library metadata referencing uploaded Storage assets or verified HTTPS URLs. Admin only.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "assetType": { "type": "string", "enum": ["image", "audio", "document"] },
+        "url": { "type": "string", "minLength": 5, "maxLength": 500 },
+        "storagePath": { "type": "string", "maxLength": 300 },
+        "altText": { "type": "string", "maxLength": 300 },
+        "caption": { "type": "string", "maxLength": 400 },
+        "mimeType": { "type": "string", "maxLength": 120 },
+        "sizeBytes": { "type": "integer" },
+        "status": { "type": "string", "enum": ["draft", "published", "archived"] },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title", "assetType", "url", "storagePath", "altText", "caption", "mimeType",
+        "sizeBytes", "status", "authorUid", "createdAt", "updatedAt"
+      ]
+    },
+    "SiteSettings": {
+      "title": "SiteSettings",
+      "description": "Publicly readable non-sensitive site branding, announcements, and emergency banner settings. Admin write only.",
+      "type": "object",
+      "properties": {
+        "siteTitle": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "tagline": { "type": "string", "maxLength": 200 },
+        "centralMessage": { "type": "string", "maxLength": 400 },
+        "contactEmail": { "type": "string", "maxLength": 254 },
+        "announcementEnabled": { "type": "boolean" },
+        "announcementText": { "type": "string", "maxLength": 300 },
+        "emergencyBannerHeading": { "type": "string", "maxLength": 120 },
+        "emergencyBannerNote": { "type": "string", "maxLength": 600 },
+        "seoDescription": { "type": "string", "maxLength": 320 },
+        "instagramUrl": { "type": "string", "maxLength": 500 },
+        "youtubeUrl": { "type": "string", "maxLength": 500 },
+        "podcastUrl": { "type": "string", "maxLength": 500 },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "siteTitle", "tagline", "centralMessage", "contactEmail", "announcementEnabled",
+        "announcementText", "emergencyBannerHeading", "emergencyBannerNote", "seoDescription",
+        "instagramUrl", "youtubeUrl", "podcastUrl", "updatedByUid", "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -672,9 +771,25 @@
       "schema": { "$ref": "#/entities/VideoEntry" },
       "description": "Video library entries. Public read requires status == 'published'. Admin read/write all."
     },
+    "/journals/{journalId}": {
+      "schema": { "$ref": "#/entities/Journal" },
+      "description": "Journals and workbooks. Public read requires status == 'published'. Admin read/write all."
+    },
+    "/reflection_exercises/{exerciseId}": {
+      "schema": { "$ref": "#/entities/ReflectionExercise" },
+      "description": "Reflection exercises. Public read requires status == 'published'. Admin read/write all."
+    },
     "/resources/{resourceId}": {
       "schema": { "$ref": "#/entities/ResourceItem" },
       "description": "Curated resource entries. Public read requires status == 'published'. Admin read/write all."
+    },
+    "/media_assets/{assetId}": {
+      "schema": { "$ref": "#/entities/MediaAsset" },
+      "description": "Internal media catalog metadata. Strictly administrator read/write only."
+    },
+    "/site_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SiteSettings" },
+      "description": "Public branding/configuration singleton ('general'). Public get; admin create/update only."
     },
     "/support_directory/{entryId}": {
       "schema": { "$ref": "#/entities/SupportEntry" },

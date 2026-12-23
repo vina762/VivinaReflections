@@ -3,6 +3,7 @@ import { ArrowRight, BookOpenCheck, Search, X } from 'lucide-react';
 import type { Article, AudioEpisode, NavigateOptions, PageId, ResourceItem } from '../types';
 import { ARTICLES, AUDIO_EPISODES, RESOURCES, RESOURCE_TYPES } from '../data/content';
 import { FilterBar } from '../components/FilterBar';
+import { BookmarkButton } from '../components/BookmarkButton';
 import { ClosingReflectionSection } from '../components/ClosingReflectionSection';
 import { getResourceClosing } from '../data/closingReflections';
 import { safeHttpsUrl } from '../utils/url';
@@ -113,10 +114,22 @@ export function ResourcesPage({
               className="bg-white border border-[#554B43]/15 p-7 flex flex-col justify-between"
             >
               <div>
-                <div className="flex flex-wrap items-center gap-2 text-xs text-[#876E44]">
-                  <span>{item.type}</span>
-                  <span aria-hidden="true">·</span>
-                  <span>{item.availabilityLabel}</span>
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-[#876E44]">
+                    <span>{item.type}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{item.availabilityLabel}</span>
+                  </div>
+                  <BookmarkButton
+                    compact
+                    item={{
+                      id: item.id,
+                      kind: 'resource',
+                      title: item.title,
+                      subtitle: `${item.type} · ${item.availabilityLabel}`,
+                      summary: item.description,
+                    }}
+                  />
                 </div>
                 <h2 className="mt-2.5 font-serif text-2xl leading-snug text-[#362F2A]">
                   {item.title}

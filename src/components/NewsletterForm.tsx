@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import { ArrowRight, Check, Mail } from 'lucide-react';
 import { isValidEmail } from '../utils/url';
 import { submitNewsletterSignup } from '../firebase/contentService';
@@ -7,6 +7,14 @@ import { isQuotaError } from '../firebase/config';
 interface NewsletterFormProps {
   idPrefix: string;
   variant?: 'band' | 'card' | 'compact';
+}
+
+function goToPrivacy(e: ReactMouseEvent<HTMLAnchorElement>) {
+  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+  e.preventDefault();
+  window.history.pushState({}, '', '/privacy');
+  window.dispatchEvent(new PopStateEvent('popstate'));
+  window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 export function NewsletterForm({ idPrefix, variant = 'band' }: NewsletterFormProps) {
@@ -125,7 +133,17 @@ export function NewsletterForm({ idPrefix, variant = 'band' }: NewsletterFormPro
               onChange={(e) => setConsent(e.target.checked)}
               className="mt-0.5 h-3.5 w-3.5 accent-[#1F4020] shrink-0"
             />
-            <span>I agree to receive occasional reflections by email. Never shared.</span>
+            <span>
+              I agree to receive occasional reflections by email. Never shared.{' '}
+              <a
+                href="/privacy"
+                onClick={goToPrivacy}
+                className="underline text-[#1F4020] hover:text-[#7D5D1E]"
+              >
+                Privacy &amp; unsubscribe
+              </a>
+              .
+            </span>
           </label>
 
           {error && (
@@ -221,7 +239,15 @@ export function NewsletterForm({ idPrefix, variant = 'band' }: NewsletterFormPro
         />
         <span>
           I consent to receiving occasional reflections, journal updates, and audio releases from Vivina
-          Reflections. Your email is never sold, shared, or made publicly visible.
+          Reflections. Your email is never sold, shared, or made publicly visible.{' '}
+          <a
+            href="/privacy"
+            onClick={goToPrivacy}
+            className="underline text-[#1F4020] hover:text-[#7D5D1E]"
+          >
+            Privacy &amp; unsubscribe
+          </a>
+          .
         </span>
       </label>
 

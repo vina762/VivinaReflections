@@ -1,6 +1,9 @@
 import type {
   AudioSeries,
   BlogCategory,
+  ContentStatus,
+  JournalItem,
+  MediaAssetType,
   ResourceType,
   SupportPublicationStatus,
   VideoSeries,
@@ -55,6 +58,24 @@ export const LIMITS = {
   nextReviewDate: 40,
   notes: 600,
   adminNotes: 300,
+  reviewNotes: 1000,
+  subtitle: 200,
+  formatLabel: 120,
+  promptCount: 20,
+  promptItem: 400,
+  exercisePromptText: 800,
+  exerciseGuidance: 1500,
+  altText: 300,
+  caption: 400,
+  mimeType: 120,
+  storagePath: 300,
+  siteTitle: 100,
+  tagline: 200,
+  centralMessage: 400,
+  announcementText: 300,
+  emergencyBannerHeading: 120,
+  emergencyBannerNote: 600,
+  seoDescription: 320,
 } as const;
 
 export const VALID_BLOG_CATEGORIES: BlogCategory[] = [
@@ -108,6 +129,32 @@ export const VALID_SUPPORT_STATUSES: { value: SupportPublicationStatus; label: s
   { value: 'needs_review', label: 'Needs review (hidden from public)' },
   { value: 'archived', label: 'Archived (hidden from public)' },
 ];
+
+export const VALID_CONTENT_STATUSES: { value: ContentStatus; label: string }[] = [
+  { value: 'draft', label: 'Draft (private)' },
+  { value: 'in_review', label: 'In review (awaiting approval)' },
+  { value: 'published', label: 'Published (public)' },
+  { value: 'archived', label: 'Archived (hidden)' },
+];
+
+export const VALID_JOURNAL_TIERS: { value: JournalItem['tier']; label: string }[] = [
+  { value: 'free', label: 'Free downloadable journal' },
+  { value: 'free_exercise', label: 'Free exercise collection' },
+  { value: 'free_audio', label: 'Free audio companion' },
+  { value: 'upcoming_paid', label: 'Upcoming paid edition (not yet on sale)' },
+];
+
+export const VALID_MEDIA_TYPES: { value: MediaAssetType; label: string }[] = [
+  { value: 'image', label: 'Image' },
+  { value: 'audio', label: 'Audio' },
+  { value: 'document', label: 'Document' },
+];
+
+export function sanitizeCsvCell(value: string): string {
+  const safe = value.replace(/"/g, '""');
+  const needsPrefix = /^[=+\-@\t\r]/.test(safe);
+  return `"${needsPrefix ? "'" : ''}${safe}"`;
+}
 
 export function toSlug(input: string): string {
   return input

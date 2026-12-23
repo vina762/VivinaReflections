@@ -1,7 +1,11 @@
+export type ContentLanguage = 'en' | 'sw';
+
 export type PageId =
   | 'home'
   | 'start-here'
   | 'compass'
+  | 'seven-days'
+  | 'shelf'
   | 'blog'
   | 'listen'
   | 'watch'
@@ -10,6 +14,10 @@ export type PageId =
   | 'resources'
   | 'about'
   | 'contact'
+  | 'privacy'
+  | 'terms'
+  | 'disclaimer'
+  | 'affiliate-disclosure'
   | 'admin'
   | 'not-found';
 
@@ -81,6 +89,7 @@ export interface Article {
   featured: boolean;
   pathwayIds: string[];
   publishedLabel: string;
+  language?: ContentLanguage;
   isSample: boolean;
 }
 
@@ -100,6 +109,7 @@ export interface AudioEpisode {
   audioUrl?: string;
   featured: boolean;
   pathwayIds: string[];
+  language?: ContentLanguage;
   isSample: boolean;
 }
 
@@ -117,8 +127,11 @@ export interface VideoEntry {
   imageUrl?: string;
   featured: boolean;
   pathwayIds: string[];
+  language?: ContentLanguage;
   isSample: boolean;
 }
+
+export type ContentStatus = 'draft' | 'in_review' | 'published' | 'archived';
 
 export interface JournalItem {
   id: string;
@@ -129,8 +142,49 @@ export interface JournalItem {
   availabilityLabel: string;
   formatLabel: string;
   imageUrl?: string;
+  downloadUrl?: string;
   prompts?: string[];
   featured: boolean;
+}
+
+export interface ReflectionExercise {
+  id: string;
+  title: string;
+  category?: BlogCategory;
+  prompt: string;
+  guidance: string;
+  estimatedMinutes: number;
+  pathwayIds: string[];
+  language?: ContentLanguage;
+}
+
+export type MediaAssetType = 'image' | 'audio' | 'document';
+
+export interface MediaAsset {
+  id: string;
+  title: string;
+  assetType: MediaAssetType;
+  url: string;
+  storagePath?: string;
+  altText: string;
+  caption: string;
+  mimeType: string;
+  sizeBytes: number;
+}
+
+export interface SiteSettings {
+  siteTitle: string;
+  tagline: string;
+  centralMessage: string;
+  contactEmail: string;
+  announcementEnabled: boolean;
+  announcementText: string;
+  emergencyBannerHeading: string;
+  emergencyBannerNote: string;
+  seoDescription: string;
+  instagramUrl: string;
+  youtubeUrl: string;
+  podcastUrl: string;
 }
 
 export interface ResourceItem {
@@ -180,4 +234,5 @@ export interface NavigateOptions {
   slug?: string;
   pathwayId?: string;
   topic?: string;
+  day?: number;
 }

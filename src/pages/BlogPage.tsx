@@ -1,15 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, ArrowRight, Search } from 'lucide-react';
-import type { Article, AudioEpisode, NavigateOptions, PageId } from '../types';
-import { ARTICLES, AUDIO_EPISODES, BLOG_CATEGORIES } from '../data/content';
+import { ArrowLeft, ArrowRight, Printer, Search, Video } from 'lucide-react';
+import type { Article, AudioEpisode, NavigateOptions, PageId, VideoEntry } from '../types';
+import { ARTICLES, AUDIO_EPISODES, BLOG_CATEGORIES, VIDEO_ENTRIES } from '../data/content';
 import { ResilientImage } from '../components/ResilientImage';
 import { FilterBar } from '../components/FilterBar';
+import { BookmarkButton } from '../components/BookmarkButton';
 import { ClosingReflectionSection } from '../components/ClosingReflectionSection';
 import { getArticleClosing } from '../data/closingReflections';
 
 interface BlogPageProps {
   articles?: Article[];
   audioEpisodes?: AudioEpisode[];
+  videos?: VideoEntry[];
   initialCategory?: string;
   initialArticleId?: string;
   onArticleChange?: (articleId: string | null) => void;
@@ -19,6 +21,7 @@ interface BlogPageProps {
 export function BlogPage({
   articles,
   audioEpisodes,
+  videos,
   initialCategory,
   initialArticleId,
   onArticleChange,
@@ -26,6 +29,7 @@ export function BlogPage({
 }: BlogPageProps) {
   const articleList = articles && articles.length > 0 ? articles : ARTICLES;
   const audioList = audioEpisodes && audioEpisodes.length > 0 ? audioEpisodes : AUDIO_EPISODES;
+  const videoList = videos && videos.length > 0 ? videos : VIDEO_ENTRIES;
   const [selectedCategory, setSelectedCategory] = useState<string>(initialCategory || 'All');
   const [searchQuery, setSearchQuery] = useState('');
   const [activeArticleId, setActiveArticleId] = useState<string | null>(initialArticleId || null);
@@ -79,24 +83,52 @@ export function BlogPage({
       ep.pathwayIds.some((pid) => activeArticle.pathwayIds.includes(pid))
     ).slice(0, 2);
 
+    const relatedVideo = videoList.find(
+      (v) =>
+        v.category === activeArticle.category ||
+        v.pathwayIds.some((pid) => activeArticle.pathwayIds.includes(pid))
+    );
+
     return (
       <article className="max-w-4xl mx-auto px-6 lg:px-10 py-14 lg:py-20">
         <button
           type="button"
           onClick={() => selectArticle(null)}
-          className="inline-flex items-center gap-2 text-sm text-[#566B50] hover:text-[#1F4020] mb-10 cursor-pointer transition-colors"
+          className="no-print inline-flex items-center gap-2 text-sm text-[#566B50] hover:text-[#1F4020] mb-10 cursor-pointer transition-colors"
         >
           <ArrowLeft className="w-4 h-4" aria-hidden="true" />
           <span>Back to The Blog</span>
         </button>
 
         <header className="pb-8 border-b border-[#554B43]/15">
-          <div className="flex flex-wrap items-center gap-2 text-xs text-[#876E44] tracking-wide">
-            <span>{activeArticle.category}</span>
-            <span aria-hidden="true">·</span>
-            <span>{activeArticle.readingTimeMinutes} min read</span>
-            <span aria-hidden="true">·</span>
-            <span>{activeArticle.publishedLabel}</span>
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-[#876E44] tracking-wide">
+              <span>{activeArticle.category}</span>
+              <span aria-hidden="true">·</span>
+              <span>{activeArticle.readingTimeMinutes} min read</span>
+              <span aria-hidden="true">·</span>
+              <span>{activeArticle.publishedLabel}</span>
+            </div>
+            <div className="no-print flex flex-wrap items-center gap-2">
+              <BookmarkButton
+                item={{
+                  id: activeArticle.id,
+                  kind: 'article',
+                  title: activeArticle.title,
+                  subtitle: `${activeArticle.category} · ${activeArticle.readingTimeMinutes} min read`,
+                  summary: activeArticle.excerpt,
+                  slug: activeArticle.slug,
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full border border-[#C9AF7A]/70 bg-[#FAF6EE] hover:bg-white text-xs font-medium text-[#2B2621] cursor-pointer"
+              >
+                <Printer className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Print reflection</span>
+              </button>
+            </div>
           </div>
           <h1 className="mt-4 font-serif text-4xl sm:text-5xl leading-[1.12] text-[#362F2A]">
             {activeArticle.title}
@@ -143,6 +175,31 @@ export function BlogPage({
           onOpenArticle={(item) => selectArticle(item.id)}
           onNavigate={onNavigate}
         />
+
+        {relatedVideo && (
+          <div className="no-print mt-8 bg-[#FAF6EE] border border-[#C9AF7A]/60 rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <p className="inline-flex items-center gap-1.5 text-xs uppercase tracking-[0.14em] text-[#7D5D1E] font-bold">
+                <Video className="w-3.5 h-3.5 text-[#566B50]" aria-hidden="true" />
+                <span>Prefer to watch?</span>
+              </p>
+              <p className="mt-1 font-serif text-2xl text-[#1F4020] leading-snug">
+                {relatedVideo.title}
+              </p>
+              <p className="mt-1 text-xs text-[#4A423A]">
+                {relatedVideo.series} · {relatedVideo.durationLabel}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('watch', { filter: relatedVideo.series })}
+              className="inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-[#1F4020] hover:bg-[#173218] text-white text-xs font-medium shrink-0 cursor-pointer"
+            >
+              <span>Open in Watch</span>
+              <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        )}
       </article>
     );
   }
@@ -213,7 +270,7 @@ export function BlogPage({
               <button
                 type="button"
                 onClick={() => selectArticle(article.id)}
-                className="text-left flex flex-col h-full cursor-pointer"
+                className="text-left flex flex-col flex-1 cursor-pointer"
               >
                 <div className="aspect-[4/3] overflow-hidden bg-[#E8E0D2] mb-5">
                   <ResilientImage
@@ -234,11 +291,28 @@ export function BlogPage({
                 <p className="mt-2.5 text-sm leading-relaxed text-[#554B43] flex-1">
                   {article.excerpt}
                 </p>
-                <span className="mt-4 inline-flex items-center gap-1.5 text-xs tracking-wide text-[#596B55]">
+              </button>
+              <div className="mt-4 flex items-center justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={() => selectArticle(article.id)}
+                  className="inline-flex items-center gap-1.5 text-xs tracking-wide text-[#596B55] hover:text-[#1F4020] cursor-pointer"
+                >
                   <span>Read reflection</span>
                   <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-                </span>
-              </button>
+                </button>
+                <BookmarkButton
+                  compact
+                  item={{
+                    id: article.id,
+                    kind: 'article',
+                    title: article.title,
+                    subtitle: `${article.category} · ${article.readingTimeMinutes} min read`,
+                    summary: article.excerpt,
+                    slug: article.slug,
+                  }}
+                />
+              </div>
             </article>
           ))}
         </div>

@@ -5,6 +5,7 @@ import type {
   Article,
   AudioSeries,
   BlogCategory,
+  ContentStatus,
   ResourceType,
   SupportPublicationStatus,
   VideoSeries,
@@ -25,6 +26,7 @@ import {
   saveResourceItem,
   saveSupportEntry,
   saveVideoEntry,
+  transitionContentStatus,
   type PublishStatus,
   type StoredArticle,
   type StoredAudioEpisode,
@@ -35,6 +37,7 @@ import {
 import {
   VALID_AUDIO_SERIES,
   VALID_BLOG_CATEGORIES,
+  VALID_CONTENT_STATUSES,
   VALID_RESOURCE_TYPES,
   VALID_SUPPORT_CATEGORIES,
   VALID_SUPPORT_STATUSES,
@@ -47,6 +50,17 @@ import {
   getTodayIsoDate,
   type SupportEffectiveStatus,
 } from '../../utils/supportVerification';
+import {
+  matchesStatusFilter,
+  type ContentStatusFilter,
+} from '../../utils/reviewWorkflow';
+import {
+  ContentPreviewModal,
+  StatusBadge,
+  StatusFilterPills,
+  WorkflowRowActions,
+  type PreviewTarget,
+} from './WorkflowControls';
 
 const inputCls =
   'w-full h-10 px-3 rounded-lg bg-[#FAF6EE] border border-[#C9BFA9] text-sm text-[#2B2621] focus:outline-none focus:border-[#566B50]';
@@ -138,6 +152,11 @@ export function ArticlesManager({
   const [publishedLabel, setPublishedLabel] = useState('Published reflection');
   const [featured, setFeatured] = useState(false);
   const [status, setStatus] = useState<PublishStatus>('draft');
+  const [reviewNotes, setReviewNotes] = useState('');
+  const [reviewedByUid, setReviewedByUid] = useState('');
+  const [filter, setFilter] = useState<ContentStatusFilter>('all');
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [preview, setPreview] = useState<PreviewTarget | null>(null);
 
   const resetForm = () => {
     setEditing(null);
@@ -152,6 +171,8 @@ export function ArticlesManager({
     setPublishedLabel('Published reflection');
     setFeatured(false);
     setStatus('draft');
+    setReviewNotes('');
+    setReviewedByUid('');
   };
 
   const startEdit = (item: StoredArticle) => {
@@ -167,6 +188,8 @@ export function ArticlesManager({
     setPublishedLabel(item.publishedLabel);
     setFeatured(item.featured);
     setStatus(item.status);
+    setReviewNotes(item.reviewNotes || '');
+    setReviewedByUid(item.reviewedByUid || '');
   };
 
   const handleSubmit = async (e: FormEvent) => {
@@ -192,6 +215,8 @@ export function ArticlesManager({
         pathwayIds: [],
         isSample: false,
         status,
+        reviewNotes,
+        reviewedByUid,
       });
       await onChanged();
       onFeedback('Article saved successfully.');
@@ -202,6 +227,21 @@ export function ArticlesManager({
       setSaving(false);
     }
   };
+
+  const handleTransition = async (item: StoredArticle, next: ContentStatus, note?: string) => {
+    setBusyId(item.id);
+    try {
+      await transitionContentStatus('articles', item.id, adminUid, next, note);
+      await onChanged();
+      onFeedback(`Article moved to ${next.replace('_', ' ')}.`);
+    } catch {
+      onFeedback('Could not update article status.', true);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const filteredItems = items.filter((item) => matchesStatusFilter(item.status, filter));
 
   return (
     <div className="space-y-6">
@@ -214,6 +254,8 @@ export function ArticlesManager({
           </button>
         )}
       </div>
+
+      <StatusFilterPills items={items} active={filter} onChange={setFilter} />
 
       {editing !== null && (
         <form onSubmit={handleSubmit} className="bg-white rounded-xl border border-[#C9AF7A]/70 p-6 space-y-4">
@@ -243,8 +285,9 @@ export function ArticlesManager({
             <div>
               <label className={labelCls}>Status</label>
               <select className={inputCls} value={status} onChange={(e) => setStatus(e.target.value as PublishStatus)}>
-                <option value="draft">Draft (private)</option>
-                <option value="published">Published (public)</option>
+                {VALID_CONTENT_STATUSES.map((s) => (
+                  <option key={s.value} value={s.value}>{s.label}</option>
+                ))}
               </select>
             </div>
             <div>
@@ -274,6 +317,10 @@ export function ArticlesManager({
             <label className={labelCls}>Pull quote (optional)</label>
             <input className={inputCls} value={pullQuote} onChange={(e) => setPullQuote(e.target.value)} maxLength={400} />
           </div>
+          <div>
+            <label className={labelCls}>Review notes (internal)</label>
+            <textarea rows={2} className={textareaCls} value={reviewNotes} onChange={(e) => setReviewNotes(e.target.value)} maxLength={1000} />
+          </div>
           <label className="flex items-center gap-2 text-xs text-[#2B2621]">
             <input type="checkbox" checked={featured} onChange={(e) => setFeatured(e.target.checked)} className="accent-[#1F4020]" />
             Mark as featured reflection
@@ -287,37 +334,53 @@ export function ArticlesManager({
       )}
 
       <div className="divide-y divide-[#E6DDC9] bg-white rounded-xl border border-[#C9AF7A]/60">
-        {items.length === 0 && (
-          <p className="p-6 text-sm text-[#4A423A]">No articles stored in Firestore yet.</p>
+        {filteredItems.length === 0 && (
+          <p className="p-6 text-sm text-[#4A423A]">No articles match this filter.</p>
         )}
-        {items.map((item) => (
-          <div key={item.id} className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="min-w-0">
-              <p className="text-xs text-[#7D5D1E]">
-                {item.status === 'published' ? 'Published' : 'Draft (private)'} · {item.category}
+        {filteredItems.map((item) => (
+          <div key={item.id} className="p-4 sm:p-5 space-y-3">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <StatusBadge status={item.status} />
+                  <span className="text-xs text-[#7D5D1E]">{item.category}</span>
+                </div>
+                <h3 className="font-serif text-xl text-[#1F4020] truncate">{item.title}</h3>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <WorkflowRowActions
+                  status={item.status}
+                  busy={busyId === item.id}
+                  onPreview={() => setPreview({ kind: 'article', item })}
+                  onTransition={(next, note) => handleTransition(item, next, note)}
+                />
+                <button type="button" onClick={() => startEdit(item)} className={btnGhost}>
+                  <Edit3 className="w-3.5 h-3.5" aria-hidden="true" /> Edit
+                </button>
+                <ConfirmDeleteButton
+                  label={`Delete ${item.title}`}
+                  onConfirm={async () => {
+                    try {
+                      await deleteArticle(item.id);
+                      await onChanged();
+                      onFeedback('Article deleted.');
+                    } catch {
+                      onFeedback('Could not delete article. Please verify permissions and try again.', true);
+                    }
+                  }}
+                />
+              </div>
+            </div>
+            {item.reviewNotes && (
+              <p className="text-xs text-[#554B43] bg-[#FCF5E5] rounded-lg px-3 py-2">
+                <strong className="text-[#7D5D1E]">Review note:</strong> {item.reviewNotes}
               </p>
-              <h3 className="font-serif text-xl text-[#1F4020] truncate">{item.title}</h3>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <button type="button" onClick={() => startEdit(item)} className={btnGhost}>
-                <Edit3 className="w-3.5 h-3.5" aria-hidden="true" /> Edit
-              </button>
-              <ConfirmDeleteButton
-                label={`Delete ${item.title}`}
-                onConfirm={async () => {
-                  try {
-                    await deleteArticle(item.id);
-                    await onChanged();
-                    onFeedback('Article deleted.');
-                  } catch {
-                    onFeedback('Could not delete article. Please verify permissions and try again.', true);
-                  }
-                }}
-              />
-            </div>
+            )}
           </div>
         ))}
       </div>
+
+      <ContentPreviewModal target={preview} onClose={() => setPreview(null)} />
     </div>
   );
 }
@@ -349,6 +412,11 @@ export function AudioManager({
   const [durationLabel, setDurationLabel] = useState('00:00');
   const [audioUrl, setAudioUrl] = useState('');
   const [status, setStatus] = useState<PublishStatus>('draft');
+  const [reviewNotes, setReviewNotes] = useState('');
+  const [reviewedByUid, setReviewedByUid] = useState('');
+  const [filter, setFilter] = useState<ContentStatusFilter>('all');
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [preview, setPreview] = useState<PreviewTarget | null>(null);
 
   // Upload & local preview state
   const [uploading, setUploading] = useState(false);
@@ -382,6 +450,8 @@ export function AudioManager({
     setDurationLabel('00:00');
     setAudioUrl('');
     setStatus('draft');
+    setReviewNotes('');
+    setReviewedByUid('');
     setUploading(false);
     setUploadPct(0);
     setUploadError(null);
@@ -403,6 +473,8 @@ export function AudioManager({
     setDurationLabel(item.durationLabel);
     setAudioUrl(item.audioUrl || '');
     setStatus(item.status);
+    setReviewNotes(item.reviewNotes || '');
+    setReviewedByUid(item.reviewedByUid || '');
     setUploadError(null);
     clearLocalPreview();
   };
@@ -510,6 +582,8 @@ export function AudioManager({
         pathwayIds: [],
         isSample: false,
         status,
+        reviewNotes,
+        reviewedByUid,
       });
       await onChanged();
       onFeedback('Audio episode saved.');
@@ -521,7 +595,21 @@ export function AudioManager({
     }
   };
 
+  const handleTransition = async (item: StoredAudioEpisode, next: ContentStatus, note?: string) => {
+    setBusyId(item.id);
+    try {
+      await transitionContentStatus('audio_episodes', item.id, adminUid, next, note);
+      await onChanged();
+      onFeedback(`Audio episode moved to ${next.replace('_', ' ')}.`);
+    } catch {
+      onFeedback('Could not update audio episode status.', true);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const previewSrc = safeHttpsUrl(audioUrl) || localPreviewUrl;
+  const filteredItems = items.filter((item) => matchesStatusFilter(item.status, filter));
 
   return (
     <div className="space-y-6">
@@ -533,6 +621,8 @@ export function AudioManager({
           </button>
         )}
       </div>
+
+      <StatusFilterPills items={items} active={filter} onChange={setFilter} />
 
       {editing !== null && (
         <form onSubmit={handleSubmit} className="bg-white rounded-xl border border-[#C9AF7A]/70 p-6 space-y-5">
@@ -550,7 +640,7 @@ export function AudioManager({
                 {VALID_BLOG_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
               </select>
             </div>
-            <div><label className={labelCls}>Status</label><select className={inputCls} value={status} onChange={(e) => setStatus(e.target.value as PublishStatus)}><option value="draft">Draft (private)</option><option value="published">Published (public)</option></select></div>
+            <div><label className={labelCls}>Status</label><select className={inputCls} value={status} onChange={(e) => setStatus(e.target.value as PublishStatus)}>{VALID_CONTENT_STATUSES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}</select></div>
             <div><label className={labelCls}>Episode number</label><input className={inputCls} value={episodeNumber} onChange={(e) => setEpisodeNumber(e.target.value)} maxLength={40} /></div>
             <div className="grid grid-cols-2 gap-3">
               <div><label className={labelCls}>Duration label</label><input className={inputCls} value={durationLabel} onChange={(e) => setDurationLabel(e.target.value)} maxLength={20} placeholder="08:30" /></div>
@@ -639,45 +729,65 @@ export function AudioManager({
             </div>
           </div>
 
+          <div><label className={labelCls}>Review notes (internal)</label><textarea rows={2} className={textareaCls} value={reviewNotes} onChange={(e) => setReviewNotes(e.target.value)} maxLength={1000} /></div>
+
           <button type="submit" disabled={saving || uploading} className={btnPrimary}><Check className="w-3.5 h-3.5" /> {saving ? 'Saving...' : 'Save episode'}</button>
         </form>
       )}
 
       <div className="divide-y divide-[#E6DDC9] bg-white rounded-xl border border-[#C9AF7A]/60">
-        {items.length === 0 && <p className="p-6 text-sm text-[#4A423A]">No audio episodes stored in Firestore yet.</p>}
-        {items.map((item) => {
+        {filteredItems.length === 0 && <p className="p-6 text-sm text-[#4A423A]">No audio episodes match this filter.</p>}
+        {filteredItems.map((item) => {
           const hasAudio = Boolean(safeHttpsUrl(item.audioUrl));
           return (
-            <div key={item.id} className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="min-w-0">
-                <p className="text-xs text-[#7D5D1E]">
-                  {item.status === 'published' ? 'Published' : 'Draft'} · {item.series}
-                  {item.category ? ` · ${item.category}` : ''} · {item.durationLabel} ·{' '}
-                  <span className={hasAudio ? 'text-[#1F4020] font-semibold' : 'text-[#8B3A2B]'}>
-                    {hasAudio ? 'Audio ready' : 'No audio URL'}
-                  </span>
+            <div key={item.id} className="p-4 sm:p-5 space-y-3">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div className="min-w-0 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <StatusBadge status={item.status} />
+                    <span className="text-xs text-[#7D5D1E]">
+                      {item.series}
+                      {item.category ? ` · ${item.category}` : ''} · {item.durationLabel} ·{' '}
+                      <span className={hasAudio ? 'text-[#1F4020] font-semibold' : 'text-[#8B3A2B]'}>
+                        {hasAudio ? 'Audio ready' : 'No audio URL'}
+                      </span>
+                    </span>
+                  </div>
+                  <h3 className="font-serif text-xl text-[#1F4020] truncate">{item.title}</h3>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <WorkflowRowActions
+                    status={item.status}
+                    busy={busyId === item.id}
+                    onPreview={() => setPreview({ kind: 'audio', item })}
+                    onTransition={(next, note) => handleTransition(item, next, note)}
+                  />
+                  <button type="button" onClick={() => startEdit(item)} className={btnGhost}><Edit3 className="w-3.5 h-3.5" /> Edit</button>
+                  <ConfirmDeleteButton
+                    label={`Delete ${item.title}`}
+                    onConfirm={async () => {
+                      try {
+                        await deleteAudioEpisode(item.id);
+                        await onChanged();
+                        onFeedback('Audio episode deleted.');
+                      } catch {
+                        onFeedback('Could not delete audio episode.', true);
+                      }
+                    }}
+                  />
+                </div>
+              </div>
+              {item.reviewNotes && (
+                <p className="text-xs text-[#554B43] bg-[#FCF5E5] rounded-lg px-3 py-2">
+                  <strong className="text-[#7D5D1E]">Review note:</strong> {item.reviewNotes}
                 </p>
-                <h3 className="font-serif text-xl text-[#1F4020] truncate">{item.title}</h3>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <button type="button" onClick={() => startEdit(item)} className={btnGhost}><Edit3 className="w-3.5 h-3.5" /> Edit</button>
-                <ConfirmDeleteButton
-                  label={`Delete ${item.title}`}
-                  onConfirm={async () => {
-                    try {
-                      await deleteAudioEpisode(item.id);
-                      await onChanged();
-                      onFeedback('Audio episode deleted.');
-                    } catch {
-                      onFeedback('Could not delete audio episode.', true);
-                    }
-                  }}
-                />
-              </div>
+              )}
             </div>
           );
         })}
       </div>
+
+      <ContentPreviewModal target={preview} onClose={() => setPreview(null)} />
     </div>
   );
 }
@@ -707,6 +817,11 @@ export function VideosManager({
   const [durationLabel, setDurationLabel] = useState('08:00');
   const [imageUrl, setImageUrl] = useState('');
   const [status, setStatus] = useState<PublishStatus>('draft');
+  const [reviewNotes, setReviewNotes] = useState('');
+  const [reviewedByUid, setReviewedByUid] = useState('');
+  const [filter, setFilter] = useState<ContentStatusFilter>('all');
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [preview, setPreview] = useState<PreviewTarget | null>(null);
 
   const parsedYoutubeId = safeYouTubeId(youtubeId);
 
@@ -714,6 +829,7 @@ export function VideosManager({
     setEditing(null); setTitle(''); setSeries('Illustrated Life Stories'); setCategory('Healing and Recovery');
     setDescription(''); setVideoDescription(''); setTranscript(''); setRelatedArticleIds([]);
     setYoutubeId(''); setDurationLabel('08:00'); setImageUrl(''); setStatus('draft');
+    setReviewNotes(''); setReviewedByUid('');
   };
 
   const startEdit = (item: StoredVideoEntry) => {
@@ -722,6 +838,7 @@ export function VideosManager({
     setTranscript(item.transcript || ''); setRelatedArticleIds(item.relatedArticleIds || []);
     setYoutubeId(item.youtubeId || ''); setDurationLabel(item.durationLabel);
     setImageUrl(item.imageUrl || ''); setStatus(item.status);
+    setReviewNotes(item.reviewNotes || ''); setReviewedByUid(item.reviewedByUid || '');
   };
 
   const toggleRelatedArticle = (id: string) => {
@@ -758,6 +875,8 @@ export function VideosManager({
         pathwayIds: [],
         isSample: false,
         status,
+        reviewNotes,
+        reviewedByUid,
       });
       await onChanged();
       onFeedback('Video saved.');
@@ -769,6 +888,21 @@ export function VideosManager({
     }
   };
 
+  const handleTransition = async (item: StoredVideoEntry, next: ContentStatus, note?: string) => {
+    setBusyId(item.id);
+    try {
+      await transitionContentStatus('videos', item.id, adminUid, next, note);
+      await onChanged();
+      onFeedback(`Video moved to ${next.replace('_', ' ')}.`);
+    } catch {
+      onFeedback('Could not update video status.', true);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const filteredItems = items.filter((item) => matchesStatusFilter(item.status, filter));
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between gap-4">
@@ -777,6 +911,8 @@ export function VideosManager({
           <button type="button" onClick={() => setEditing('new')} className={btnPrimary}><Plus className="w-3.5 h-3.5" /> New video</button>
         )}
       </div>
+
+      <StatusFilterPills items={items} active={filter} onChange={setFilter} />
 
       {editing !== null && (
         <form onSubmit={handleSubmit} className="bg-white rounded-xl border border-[#C9AF7A]/70 p-6 space-y-4">
@@ -794,7 +930,7 @@ export function VideosManager({
                 {VALID_BLOG_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
               </select>
             </div>
-            <div><label className={labelCls}>Status</label><select className={inputCls} value={status} onChange={(e) => setStatus(e.target.value as PublishStatus)}><option value="draft">Draft (private)</option><option value="published">Published (public)</option></select></div>
+            <div><label className={labelCls}>Status</label><select className={inputCls} value={status} onChange={(e) => setStatus(e.target.value as PublishStatus)}>{VALID_CONTENT_STATUSES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}</select></div>
             <div>
               <label className={labelCls}>YouTube URL or 11-char ID</label>
               <input className={inputCls} value={youtubeId} onChange={(e) => setYoutubeId(e.target.value)} maxLength={150} placeholder="https://youtu.be/... or dQw4w9WgXcQ" />
@@ -828,45 +964,65 @@ export function VideosManager({
             </div>
           </div>
 
+          <div><label className={labelCls}>Review notes (internal)</label><textarea rows={2} className={textareaCls} value={reviewNotes} onChange={(e) => setReviewNotes(e.target.value)} maxLength={1000} /></div>
+
           <button type="submit" disabled={saving} className={btnPrimary}><Check className="w-3.5 h-3.5" /> {saving ? 'Saving...' : 'Save video'}</button>
         </form>
       )}
 
       <div className="divide-y divide-[#E6DDC9] bg-white rounded-xl border border-[#C9AF7A]/60">
-        {items.length === 0 && <p className="p-6 text-sm text-[#4A423A]">No videos stored in Firestore yet.</p>}
-        {items.map((item) => {
+        {filteredItems.length === 0 && <p className="p-6 text-sm text-[#4A423A]">No videos match this filter.</p>}
+        {filteredItems.map((item) => {
           const hasEmbed = Boolean(safeYouTubeId(item.youtubeId));
           return (
-            <div key={item.id} className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="min-w-0">
-                <p className="text-xs text-[#7D5D1E]">
-                  {item.status === 'published' ? 'Published' : 'Draft'} · {item.series}
-                  {item.category ? ` · ${item.category}` : ''} · {item.durationLabel} ·{' '}
-                  <span className={hasEmbed ? 'text-[#1F4020] font-semibold' : 'text-[#8B3A2B]'}>
-                    {hasEmbed ? 'YouTube linked' : 'No video link'}
-                  </span>
+            <div key={item.id} className="p-4 sm:p-5 space-y-3">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div className="min-w-0 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <StatusBadge status={item.status} />
+                    <span className="text-xs text-[#7D5D1E]">
+                      {item.series}
+                      {item.category ? ` · ${item.category}` : ''} · {item.durationLabel} ·{' '}
+                      <span className={hasEmbed ? 'text-[#1F4020] font-semibold' : 'text-[#8B3A2B]'}>
+                        {hasEmbed ? 'YouTube linked' : 'No video link'}
+                      </span>
+                    </span>
+                  </div>
+                  <h3 className="font-serif text-xl text-[#1F4020] truncate">{item.title}</h3>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <WorkflowRowActions
+                    status={item.status}
+                    busy={busyId === item.id}
+                    onPreview={() => setPreview({ kind: 'video', item })}
+                    onTransition={(next, note) => handleTransition(item, next, note)}
+                  />
+                  <button type="button" onClick={() => startEdit(item)} className={btnGhost}><Edit3 className="w-3.5 h-3.5" /> Edit</button>
+                  <ConfirmDeleteButton
+                    label={`Delete ${item.title}`}
+                    onConfirm={async () => {
+                      try {
+                        await deleteVideoEntry(item.id);
+                        await onChanged();
+                        onFeedback('Video deleted.');
+                      } catch {
+                        onFeedback('Could not delete video.', true);
+                      }
+                    }}
+                  />
+                </div>
+              </div>
+              {item.reviewNotes && (
+                <p className="text-xs text-[#554B43] bg-[#FCF5E5] rounded-lg px-3 py-2">
+                  <strong className="text-[#7D5D1E]">Review note:</strong> {item.reviewNotes}
                 </p>
-                <h3 className="font-serif text-xl text-[#1F4020] truncate">{item.title}</h3>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <button type="button" onClick={() => startEdit(item)} className={btnGhost}><Edit3 className="w-3.5 h-3.5" /> Edit</button>
-                <ConfirmDeleteButton
-                  label={`Delete ${item.title}`}
-                  onConfirm={async () => {
-                    try {
-                      await deleteVideoEntry(item.id);
-                      await onChanged();
-                      onFeedback('Video deleted.');
-                    } catch {
-                      onFeedback('Could not delete video.', true);
-                    }
-                  }}
-                />
-              </div>
+              )}
             </div>
           );
         })}
       </div>
+
+      <ContentPreviewModal target={preview} onClose={() => setPreview(null)} />
     </div>
   );
 }
@@ -890,17 +1046,23 @@ export function ResourcesManager({
   const [isFree, setIsFree] = useState(true);
   const [pendingVerification, setPendingVerification] = useState(false);
   const [status, setStatus] = useState<PublishStatus>('draft');
+  const [reviewNotes, setReviewNotes] = useState('');
+  const [reviewedByUid, setReviewedByUid] = useState('');
+  const [filter, setFilter] = useState<ContentStatusFilter>('all');
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [preview, setPreview] = useState<PreviewTarget | null>(null);
 
   const resetForm = () => {
     setEditing(null); setTitle(''); setType('Books'); setDescription('');
     setAvailabilityLabel('Free resource'); setExternalUrl(''); setIsFree(true);
-    setPendingVerification(false); setStatus('draft');
+    setPendingVerification(false); setStatus('draft'); setReviewNotes(''); setReviewedByUid('');
   };
 
   const startEdit = (item: StoredResourceItem) => {
     setEditing(item.id); setTitle(item.title); setType(item.type); setDescription(item.description);
     setAvailabilityLabel(item.availabilityLabel); setExternalUrl(item.externalUrl || '');
     setIsFree(item.isFree); setPendingVerification(item.pendingVerification); setStatus(item.status);
+    setReviewNotes(item.reviewNotes || ''); setReviewedByUid(item.reviewedByUid || '');
   };
 
   const handleSubmit = async (e: FormEvent) => {
@@ -913,7 +1075,7 @@ export function ResourcesManager({
       await saveResourceItem(adminUid, {
         id: editing && editing !== 'new' ? editing : undefined,
         title, type, description, availabilityLabel, externalUrl,
-        isFree, pendingVerification, pathwayIds: [], status,
+        isFree, pendingVerification, pathwayIds: [], status, reviewNotes, reviewedByUid,
       });
       await onChanged();
       onFeedback('Resource saved.');
@@ -925,6 +1087,21 @@ export function ResourcesManager({
     }
   };
 
+  const handleTransition = async (item: StoredResourceItem, next: ContentStatus, note?: string) => {
+    setBusyId(item.id);
+    try {
+      await transitionContentStatus('resources', item.id, adminUid, next, note);
+      await onChanged();
+      onFeedback(`Resource moved to ${next.replace('_', ' ')}.`);
+    } catch {
+      onFeedback('Could not update resource status.', true);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const filteredItems = items.filter((item) => matchesStatusFilter(item.status, filter));
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between gap-4">
@@ -933,6 +1110,8 @@ export function ResourcesManager({
           <button type="button" onClick={() => setEditing('new')} className={btnPrimary}><Plus className="w-3.5 h-3.5" /> New resource</button>
         )}
       </div>
+
+      <StatusFilterPills items={items} active={filter} onChange={setFilter} />
 
       {editing !== null && (
         <form onSubmit={handleSubmit} className="bg-white rounded-xl border border-[#C9AF7A]/70 p-6 space-y-4">
@@ -944,7 +1123,7 @@ export function ResourcesManager({
             <div><label className={labelCls}>Title *</label><input className={inputCls} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} required /></div>
             <div><label className={labelCls}>Type</label><select className={inputCls} value={type} onChange={(e) => setType(e.target.value as ResourceType)}>{VALID_RESOURCE_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}</select></div>
             <div><label className={labelCls}>Availability label</label><input className={inputCls} value={availabilityLabel} onChange={(e) => setAvailabilityLabel(e.target.value)} maxLength={80} /></div>
-            <div><label className={labelCls}>Status</label><select className={inputCls} value={status} onChange={(e) => setStatus(e.target.value as PublishStatus)}><option value="draft">Draft (private)</option><option value="published">Published (public)</option></select></div>
+            <div><label className={labelCls}>Status</label><select className={inputCls} value={status} onChange={(e) => setStatus(e.target.value as PublishStatus)}>{VALID_CONTENT_STATUSES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}</select></div>
           </div>
           <div><label className={labelCls}>Verified HTTPS external URL (optional)</label><input className={inputCls} value={externalUrl} onChange={(e) => setExternalUrl(e.target.value)} maxLength={500} placeholder="https://..." /></div>
           <div><label className={labelCls}>Description *</label><textarea rows={2} className={textareaCls} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={600} required /></div>
@@ -952,36 +1131,55 @@ export function ResourcesManager({
             <label className="flex items-center gap-2"><input type="checkbox" checked={isFree} onChange={(e) => setIsFree(e.target.checked)} className="accent-[#1F4020]" /> Free resource</label>
             <label className="flex items-center gap-2"><input type="checkbox" checked={pendingVerification} onChange={(e) => setPendingVerification(e.target.checked)} className="accent-[#1F4020]" /> Pending verification</label>
           </div>
+          <div><label className={labelCls}>Review notes (internal)</label><textarea rows={2} className={textareaCls} value={reviewNotes} onChange={(e) => setReviewNotes(e.target.value)} maxLength={1000} /></div>
           <button type="submit" disabled={saving} className={btnPrimary}><Check className="w-3.5 h-3.5" /> {saving ? 'Saving...' : 'Save resource'}</button>
         </form>
       )}
 
       <div className="divide-y divide-[#E6DDC9] bg-white rounded-xl border border-[#C9AF7A]/60">
-        {items.length === 0 && <p className="p-6 text-sm text-[#4A423A]">No resources stored in Firestore yet.</p>}
-        {items.map((item) => (
-          <div key={item.id} className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="min-w-0">
-              <p className="text-xs text-[#7D5D1E]">{item.status === 'published' ? 'Published' : 'Draft'} · {item.type}</p>
-              <h3 className="font-serif text-xl text-[#1F4020] truncate">{item.title}</h3>
+        {filteredItems.length === 0 && <p className="p-6 text-sm text-[#4A423A]">No resources match this filter.</p>}
+        {filteredItems.map((item) => (
+          <div key={item.id} className="p-4 sm:p-5 space-y-3">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <StatusBadge status={item.status} />
+                  <span className="text-xs text-[#7D5D1E]">{item.type}</span>
+                </div>
+                <h3 className="font-serif text-xl text-[#1F4020] truncate">{item.title}</h3>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <WorkflowRowActions
+                  status={item.status}
+                  busy={busyId === item.id}
+                  onPreview={() => setPreview({ kind: 'resource', item })}
+                  onTransition={(next, note) => handleTransition(item, next, note)}
+                />
+                <button type="button" onClick={() => startEdit(item)} className={btnGhost}><Edit3 className="w-3.5 h-3.5" /> Edit</button>
+                <ConfirmDeleteButton
+                  label={`Delete ${item.title}`}
+                  onConfirm={async () => {
+                    try {
+                      await deleteResourceItem(item.id);
+                      await onChanged();
+                      onFeedback('Resource deleted.');
+                    } catch {
+                      onFeedback('Could not delete resource.', true);
+                    }
+                  }}
+                />
+              </div>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <button type="button" onClick={() => startEdit(item)} className={btnGhost}><Edit3 className="w-3.5 h-3.5" /> Edit</button>
-              <ConfirmDeleteButton
-                label={`Delete ${item.title}`}
-                onConfirm={async () => {
-                  try {
-                    await deleteResourceItem(item.id);
-                    await onChanged();
-                    onFeedback('Resource deleted.');
-                  } catch {
-                    onFeedback('Could not delete resource.', true);
-                  }
-                }}
-              />
-            </div>
+            {item.reviewNotes && (
+              <p className="text-xs text-[#554B43] bg-[#FCF5E5] rounded-lg px-3 py-2">
+                <strong className="text-[#7D5D1E]">Review note:</strong> {item.reviewNotes}
+              </p>
+            )}
           </div>
         ))}
       </div>
+
+      <ContentPreviewModal target={preview} onClose={() => setPreview(null)} />
     </div>
   );
 }

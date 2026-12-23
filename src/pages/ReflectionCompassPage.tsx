@@ -10,6 +10,7 @@ import {
   HelpCircle,
   Pause,
   Play,
+  Printer,
   RotateCcw,
   Scale,
   ShieldCheck,
@@ -37,8 +38,11 @@ import {
   JOURNALS,
   VIDEO_ENTRIES,
 } from '../data/content';
+import { BookmarkButton } from '../components/BookmarkButton';
+import { FormatChoiceBar, type FormatFilter } from '../components/FormatChoiceBar';
 import { safeHttpsUrl } from '../utils/url';
 import { isPubliclyCurrentSupportEntry } from '../utils/supportVerification';
+import { downloadPrintableExerciseSheet } from '../utils/worksheets';
 
 interface CompassPathway {
   id: string;
@@ -293,6 +297,7 @@ export function ReflectionCompassPage({
       ? initialTopic
       : COMPASS_PATHWAYS[0].id
   );
+  const [formatFilter, setFormatFilter] = useState<FormatFilter>('all');
   const resultsRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -456,181 +461,247 @@ export function ReflectionCompassPage({
         aria-label={`Recommendations for ${active.label}`}
         className="mt-4 bg-white rounded-3xl border border-[#C9AF7A]/65 p-7 sm:p-10 lg:p-12 shadow-[0_8px_28px_rgba(62,50,30,0.05)]"
       >
-        <div className="max-w-3xl pb-8 border-b border-[#E6DDC9]">
-          <p className="text-xs tracking-[0.18em] uppercase text-[#7D5D1E] font-bold">
-            Guided Reading &amp; Listening · {active.label}
-          </p>
-          <h2 className="mt-2 font-serif text-3xl sm:text-4xl text-[#1F4020]">
-            A quiet place to begin
-          </h2>
-          <p className="mt-3 text-[16px] leading-[1.75] text-[#4A423A]">{active.reflectionNote}</p>
+        <div className="pb-8 border-b border-[#E6DDC9] flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+          <div className="max-w-2xl">
+            <p className="text-xs tracking-[0.18em] uppercase text-[#7D5D1E] font-bold">
+              Guided Reading &amp; Listening · {active.label}
+            </p>
+            <h2 className="mt-2 font-serif text-3xl sm:text-4xl text-[#1F4020]">
+              A quiet place to begin
+            </h2>
+            <p className="mt-3 text-[16px] leading-[1.75] text-[#4A423A]">{active.reflectionNote}</p>
+          </div>
+          <div className="no-print shrink-0">
+            <FormatChoiceBar selected={formatFilter} onSelect={setFormatFilter} />
+          </div>
         </div>
 
         <div className="mt-10 grid lg:grid-cols-2 gap-10 lg:gap-12">
           {/* 1. Published Articles */}
-          <div>
-            <div className="flex items-center justify-between gap-3 mb-4">
-              <h3 className="flex items-center gap-2 font-sans text-xs uppercase tracking-[0.15em] text-[#7D5D1E] font-bold">
-                <BookOpen className="w-4 h-4 text-[#566B50]" aria-hidden="true" />
-                <span>Recommended Reading</span>
-              </h3>
-              <button
-                type="button"
-                onClick={() =>
-                  onNavigate('blog', { filter: active.blogCategories[0] })
-                }
-                className="text-xs text-[#566B50] hover:text-[#1F4020] underline cursor-pointer"
-              >
-                Browse blog
-              </button>
+          {(formatFilter === 'all' || formatFilter === 'read') && (
+            <div>
+              <div className="flex items-center justify-between gap-3 mb-4">
+                <h3 className="flex items-center gap-2 font-sans text-xs uppercase tracking-[0.15em] text-[#7D5D1E] font-bold">
+                  <BookOpen className="w-4 h-4 text-[#566B50]" aria-hidden="true" />
+                  <span>Recommended Reading</span>
+                </h3>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onNavigate('blog', { filter: active.blogCategories[0] })
+                  }
+                  className="text-xs text-[#566B50] hover:text-[#1F4020] underline cursor-pointer"
+                >
+                  Browse blog
+                </button>
+              </div>
+              <ul className="divide-y divide-[#E6DDC9] border-t border-b border-[#E6DDC9]">
+                {recommendedArticles.map((article) => (
+                  <li key={article.id} className="py-4 flex items-start justify-between gap-3">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onNavigate('blog', { articleId: article.id, slug: article.slug })
+                      }
+                      className="flex-1 min-w-0 text-left group cursor-pointer"
+                    >
+                      <p className="text-xs text-[#7D5D1E]">
+                        {article.category} · {article.readingTimeMinutes} min read
+                      </p>
+                      <p className="mt-1 font-serif text-2xl text-[#1F4020] group-hover:text-[#566B50] transition-colors leading-snug">
+                        {article.title}
+                      </p>
+                      <p className="mt-1.5 text-sm text-[#4A423A] leading-relaxed">
+                        {article.excerpt}
+                      </p>
+                    </button>
+                    <BookmarkButton
+                      compact
+                      item={{
+                        id: article.id,
+                        kind: 'article',
+                        title: article.title,
+                        subtitle: `${article.category} · ${article.readingTimeMinutes} min read`,
+                        summary: article.excerpt,
+                        slug: article.slug,
+                      }}
+                    />
+                  </li>
+                ))}
+              </ul>
             </div>
-            <ul className="divide-y divide-[#E6DDC9] border-t border-b border-[#E6DDC9]">
-              {recommendedArticles.map((article) => (
-                <li key={article.id} className="py-4">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onNavigate('blog', { articleId: article.id, slug: article.slug })
-                    }
-                    className="w-full text-left group cursor-pointer"
-                  >
-                    <p className="text-xs text-[#7D5D1E]">
-                      {article.category} · {article.readingTimeMinutes} min read
-                    </p>
-                    <p className="mt-1 font-serif text-2xl text-[#1F4020] group-hover:text-[#566B50] transition-colors leading-snug">
-                      {article.title}
-                    </p>
-                    <p className="mt-1.5 text-sm text-[#4A423A] leading-relaxed">
-                      {article.excerpt}
-                    </p>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
+          )}
 
           {/* 2. Audio Episodes */}
-          <div>
-            <div className="flex items-center justify-between gap-3 mb-4">
-              <h3 className="flex items-center gap-2 font-sans text-xs uppercase tracking-[0.15em] text-[#7D5D1E] font-bold">
-                <Headphones className="w-4 h-4 text-[#566B50]" aria-hidden="true" />
-                <span>Recommended Audio</span>
-              </h3>
-              <button
-                type="button"
-                onClick={() =>
-                  onNavigate('listen', { filter: active.audioSeries[0] })
-                }
-                className="text-xs text-[#566B50] hover:text-[#1F4020] underline cursor-pointer"
-              >
-                All audio
-              </button>
-            </div>
-            <ul className="divide-y divide-[#E6DDC9] border-t border-b border-[#E6DDC9]">
-              {recommendedAudio.map((ep) => {
-                const isCurrent = activeEpisodeId === ep.id;
-                const hasPlayableAudio = Boolean(safeHttpsUrl(ep.audioUrl));
-                return (
-                  <li key={ep.id} className="py-4 flex items-start justify-between gap-4">
-                    <div className="min-w-0">
-                      <p className="text-xs text-[#7D5D1E]">
-                        {ep.series} · <span className="tabular-nums">{ep.durationLabel}</span>
-                        {!hasPlayableAudio && ' · Recording pending'}
-                      </p>
-                      <p className="mt-1 font-serif text-xl text-[#1F4020] leading-snug">
-                        {ep.title}
-                      </p>
-                      <p className="mt-1 text-sm text-[#4A423A] leading-relaxed">
-                        {ep.description}
-                      </p>
-                    </div>
-                    {hasPlayableAudio ? (
-                      <button
-                        type="button"
-                        onClick={() => onPlayEpisode(ep)}
-                        aria-label={
-                          isCurrent && isPlaying ? `Pause ${ep.title}` : `Play ${ep.title}`
-                        }
-                        className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 border transition-colors cursor-pointer ${
-                          isCurrent && isPlaying
-                            ? 'bg-[#1F4020] text-white border-[#1F4020]'
-                            : 'bg-[#F7F2E7] hover:bg-[#566B50] text-[#566B50] hover:text-white border-[#C9AF7A]/70'
-                        }`}
-                      >
-                        {isCurrent && isPlaying ? (
-                          <Pause className="w-4 h-4" aria-hidden="true" />
+          {(formatFilter === 'all' || formatFilter === 'listen') && (
+            <div>
+              <div className="flex items-center justify-between gap-3 mb-4">
+                <h3 className="flex items-center gap-2 font-sans text-xs uppercase tracking-[0.15em] text-[#7D5D1E] font-bold">
+                  <Headphones className="w-4 h-4 text-[#566B50]" aria-hidden="true" />
+                  <span>Recommended Audio</span>
+                </h3>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onNavigate('listen', { filter: active.audioSeries[0] })
+                  }
+                  className="text-xs text-[#566B50] hover:text-[#1F4020] underline cursor-pointer"
+                >
+                  All audio
+                </button>
+              </div>
+              <ul className="divide-y divide-[#E6DDC9] border-t border-b border-[#E6DDC9]">
+                {recommendedAudio.map((ep) => {
+                  const isCurrent = activeEpisodeId === ep.id;
+                  const hasPlayableAudio = Boolean(safeHttpsUrl(ep.audioUrl));
+                  return (
+                    <li key={ep.id} className="py-4 flex items-start justify-between gap-4">
+                      <div className="min-w-0">
+                        <p className="text-xs text-[#7D5D1E]">
+                          {ep.series} · <span className="tabular-nums">{ep.durationLabel}</span>
+                          {!hasPlayableAudio && ' · Recording pending'}
+                        </p>
+                        <p className="mt-1 font-serif text-xl text-[#1F4020] leading-snug">
+                          {ep.title}
+                        </p>
+                        <p className="mt-1 text-sm text-[#4A423A] leading-relaxed">
+                          {ep.description}
+                        </p>
+                      </div>
+                      <div className="flex flex-col items-end gap-2 shrink-0">
+                        {hasPlayableAudio ? (
+                          <button
+                            type="button"
+                            onClick={() => onPlayEpisode(ep)}
+                            aria-label={
+                              isCurrent && isPlaying ? `Pause ${ep.title}` : `Play ${ep.title}`
+                            }
+                            className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 border transition-colors cursor-pointer ${
+                              isCurrent && isPlaying
+                                ? 'bg-[#1F4020] text-white border-[#1F4020]'
+                                : 'bg-[#F7F2E7] hover:bg-[#566B50] text-[#566B50] hover:text-white border-[#C9AF7A]/70'
+                            }`}
+                          >
+                            {isCurrent && isPlaying ? (
+                              <Pause className="w-4 h-4" aria-hidden="true" />
+                            ) : (
+                              <Play className="w-4 h-4 ml-0.5" aria-hidden="true" />
+                            )}
+                          </button>
                         ) : (
-                          <Play className="w-4 h-4 ml-0.5" aria-hidden="true" />
+                          <button
+                            type="button"
+                            onClick={() => onNavigate('listen', { filter: ep.series })}
+                            className="h-9 px-3 rounded-full bg-[#F7F2E7] hover:bg-[#EFE7D5] text-[#4A423A] border border-[#C9AF7A]/60 text-xs font-medium shrink-0 cursor-pointer"
+                          >
+                            Notes
+                          </button>
                         )}
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => onNavigate('listen', { filter: ep.series })}
-                        className="h-9 px-3 rounded-full bg-[#F7F2E7] hover:bg-[#EFE7D5] text-[#4A423A] border border-[#C9AF7A]/60 text-xs font-medium shrink-0 cursor-pointer"
-                      >
-                        Notes
-                      </button>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
+                        <BookmarkButton
+                          compact
+                          item={{
+                            id: ep.id,
+                            kind: 'audio',
+                            title: ep.title,
+                            subtitle: `${ep.series} · ${ep.durationLabel}`,
+                            summary: ep.description,
+                            filter: ep.series,
+                          }}
+                        />
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
 
           {/* 3. Videos */}
-          <div>
-            <div className="flex items-center justify-between gap-3 mb-4">
-              <h3 className="flex items-center gap-2 font-sans text-xs uppercase tracking-[0.15em] text-[#7D5D1E] font-bold">
-                <Video className="w-4 h-4 text-[#566B50]" aria-hidden="true" />
-                <span>Recommended Videos</span>
-              </h3>
-              <button
-                type="button"
-                onClick={() =>
-                  onNavigate('watch', { filter: active.videoSeries[0] })
-                }
-                className="text-xs text-[#566B50] hover:text-[#1F4020] underline cursor-pointer"
-              >
-                All videos
-              </button>
-            </div>
-            <div className="space-y-4">
-              {recommendedVideos.map((vid) => (
+          {(formatFilter === 'all' || formatFilter === 'watch') && (
+            <div>
+              <div className="flex items-center justify-between gap-3 mb-4">
+                <h3 className="flex items-center gap-2 font-sans text-xs uppercase tracking-[0.15em] text-[#7D5D1E] font-bold">
+                  <Video className="w-4 h-4 text-[#566B50]" aria-hidden="true" />
+                  <span>Recommended Videos</span>
+                </h3>
                 <button
-                  key={vid.id}
                   type="button"
-                  onClick={() => onNavigate('watch', { filter: vid.series })}
-                  className="w-full text-left bg-[#FBF7EE] hover:bg-[#F3EDE0] border border-[#C9AF7A]/60 rounded-2xl p-5 transition-colors cursor-pointer group"
+                  onClick={() =>
+                    onNavigate('watch', { filter: active.videoSeries[0] })
+                  }
+                  className="text-xs text-[#566B50] hover:text-[#1F4020] underline cursor-pointer"
                 >
-                  <p className="text-xs text-[#7D5D1E]">
-                    {vid.series} · <span className="tabular-nums">{vid.durationLabel}</span>
-                  </p>
-                  <p className="mt-1.5 font-serif text-xl text-[#1F4020] group-hover:text-[#566B50] transition-colors leading-snug">
-                    {vid.title}
-                  </p>
-                  <p className="mt-1.5 text-sm text-[#4A423A] leading-relaxed">
-                    {vid.description}
-                  </p>
+                  All videos
                 </button>
-              ))}
+              </div>
+              <div className="space-y-4">
+                {recommendedVideos.map((vid) => (
+                  <div
+                    key={vid.id}
+                    className="bg-[#FBF7EE] hover:bg-[#F3EDE0] border border-[#C9AF7A]/60 rounded-2xl p-5 transition-colors space-y-3"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('watch', { filter: vid.series })}
+                      className="w-full text-left cursor-pointer group"
+                    >
+                      <p className="text-xs text-[#7D5D1E]">
+                        {vid.series} · <span className="tabular-nums">{vid.durationLabel}</span>
+                      </p>
+                      <p className="mt-1.5 font-serif text-xl text-[#1F4020] group-hover:text-[#566B50] transition-colors leading-snug">
+                        {vid.title}
+                      </p>
+                      <p className="mt-1.5 text-sm text-[#4A423A] leading-relaxed">
+                        {vid.description}
+                      </p>
+                    </button>
+                    <BookmarkButton
+                      compact
+                      item={{
+                        id: vid.id,
+                        kind: 'video',
+                        title: vid.title,
+                        subtitle: `${vid.series} · ${vid.durationLabel}`,
+                        summary: vid.description,
+                        filter: vid.series,
+                      }}
+                    />
+                  </div>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
 
           {/* 4. Quiet Exercises */}
           <div>
-            <div className="flex items-center justify-between gap-3 mb-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
               <h3 className="flex items-center gap-2 font-sans text-xs uppercase tracking-[0.15em] text-[#7D5D1E] font-bold">
                 <Compass className="w-4 h-4 text-[#566B50]" aria-hidden="true" />
                 <span>Reflection Exercises</span>
               </h3>
-              <button
-                type="button"
-                onClick={() => onNavigate('journey')}
-                className="text-xs text-[#566B50] hover:text-[#1F4020] underline cursor-pointer"
-              >
-                All exercises
-              </button>
+              <div className="no-print flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() =>
+                    downloadPrintableExerciseSheet(
+                      `Reflection Exercises — ${active.label}`,
+                      active.reflectionNote,
+                      active.exercises.map((e) => `${e.title}: ${e.prompt}`)
+                    )
+                  }
+                  className="inline-flex items-center gap-1 text-xs text-[#1F4020] hover:text-[#566B50] underline cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Print exercises</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('journey')}
+                  className="text-xs text-[#566B50] hover:text-[#1F4020] underline cursor-pointer"
+                >
+                  All exercises
+                </button>
+              </div>
             </div>
             <div className="space-y-4">
               {active.exercises.map((exercise) => (
@@ -646,7 +717,7 @@ export function ReflectionCompassPage({
               <button
                 type="button"
                 onClick={onGetJournal}
-                className="inline-flex items-center gap-2 h-11 px-6 rounded-full bg-gradient-to-b from-[#9E7524] to-[#7D5A16] hover:from-[#8C671E] hover:to-[#6C4D12] text-white text-sm font-medium shadow-sm transition-all cursor-pointer"
+                className="no-print inline-flex items-center gap-2 h-11 px-6 rounded-full bg-gradient-to-b from-[#9E7524] to-[#7D5A16] hover:from-[#8C671E] hover:to-[#6C4D12] text-white text-sm font-medium shadow-sm transition-all cursor-pointer"
               >
                 <Download className="w-4 h-4" aria-hidden="true" />
                 <span>Download the Free Journal</span>

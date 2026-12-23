@@ -17,13 +17,21 @@ import {
 import type {
   Article,
   AudioEpisode,
+  ContentStatus,
+  JournalItem,
+  MediaAsset,
+  MediaAssetType,
+  ReflectionExercise,
   ResourceItem,
+  SiteSettings,
   SupportEntry,
+  SupportPublicationStatus,
   VideoEntry,
 } from '../types';
 import {
   ARTICLES,
   AUDIO_EPISODES,
+  CENTRAL_MESSAGE,
   RESOURCES,
   VIDEO_ENTRIES,
 } from '../data/content';
@@ -37,28 +45,66 @@ import {
   toSlug,
 } from './validators';
 import { isPubliclyCurrentSupportEntry } from '../utils/supportVerification';
-import type { SupportPublicationStatus } from '../types';
 
-export type PublishStatus = 'draft' | 'published';
+export type PublishStatus = ContentStatus;
+
+export type WorkflowCollection =
+  | 'articles'
+  | 'audio_episodes'
+  | 'videos'
+  | 'journals'
+  | 'reflection_exercises'
+  | 'resources';
 
 export interface StoredArticle extends Article {
-  status: PublishStatus;
+  status: ContentStatus;
+  reviewNotes?: string;
+  reviewedByUid?: string;
   authorUid: string;
 }
 
 export interface StoredAudioEpisode extends AudioEpisode {
-  status: PublishStatus;
+  status: ContentStatus;
+  reviewNotes?: string;
+  reviewedByUid?: string;
   authorUid: string;
 }
 
 export interface StoredVideoEntry extends VideoEntry {
-  status: PublishStatus;
+  status: ContentStatus;
+  reviewNotes?: string;
+  reviewedByUid?: string;
+  authorUid: string;
+}
+
+export interface StoredJournal extends JournalItem {
+  status: ContentStatus;
+  reviewNotes?: string;
+  reviewedByUid?: string;
+  authorUid: string;
+}
+
+export interface StoredReflectionExercise extends ReflectionExercise {
+  status: ContentStatus;
+  reviewNotes?: string;
+  reviewedByUid?: string;
   authorUid: string;
 }
 
 export interface StoredResourceItem extends ResourceItem {
-  status: PublishStatus;
+  status: ContentStatus;
+  reviewNotes?: string;
+  reviewedByUid?: string;
   authorUid: string;
+}
+
+export interface StoredMediaAsset extends MediaAsset {
+  status: 'draft' | 'published' | 'archived';
+  authorUid: string;
+}
+
+export interface StoredSiteSettings extends SiteSettings {
+  updatedByUid: string;
 }
 
 export interface StoredSupportEntry extends SupportEntry {
@@ -95,12 +141,32 @@ export interface AdminMemberRecord {
   addedByUid: string;
 }
 
+export const DEFAULT_SITE_SETTINGS: SiteSettings = {
+  siteTitle: 'Vivina Reflections',
+  tagline: 'Your Story Unfolds',
+  centralMessage: CENTRAL_MESSAGE,
+  contactEmail: '',
+  announcementEnabled: false,
+  announcementText: '',
+  emergencyBannerHeading: 'Immediate safety & emergency guidance',
+  emergencyBannerNote:
+    'Vivina Reflections is a reflective reading platform, not an emergency service, crisis hotline, or clinical counselling provider. If you are in immediate danger, please contact your local emergency services, visit the nearest hospital, or reach out to a trusted person.',
+  seoDescription:
+    'A quiet place where people learn to understand themselves, heal gently, and navigate life with wisdom.',
+  instagramUrl: '',
+  youtubeUrl: '',
+  podcastUrl: '',
+};
+
 export interface PublicSiteContent {
   articles: Article[];
   audioEpisodes: AudioEpisode[];
   videos: VideoEntry[];
+  journals: JournalItem[];
+  reflectionExercises: ReflectionExercise[];
   resources: ResourceItem[];
   verifiedSupport: SupportEntry[];
+  siteSettings: SiteSettings | null;
   loadedFromFirestore: boolean;
 }
 
@@ -114,6 +180,23 @@ function mapTollFreeToDb(val: boolean | null): 'yes' | 'no' | 'unknown' {
   if (val === true) return 'yes';
   if (val === false) return 'no';
   return 'unknown';
+}
+
+function mapContentStatusFromDb(val: unknown): ContentStatus {
+  if (val === 'published' || val === 'in_review' || val === 'archived' || val === 'draft') {
+    return val;
+  }
+  return 'draft';
+}
+
+function mapMediaTypeFromDb(val: unknown): MediaAssetType {
+  if (val === 'audio' || val === 'document' || val === 'image') return val;
+  return 'image';
+}
+
+function mapMediaStatusFromDb(val: unknown): StoredMediaAsset['status'] {
+  if (val === 'published' || val === 'archived' || val === 'draft') return val;
+  return 'draft';
 }
 
 function docToArticle(id: string, data: Record<string, unknown>): StoredArticle {
@@ -131,7 +214,9 @@ function docToArticle(id: string, data: Record<string, unknown>): StoredArticle 
     pathwayIds: Array.isArray(data.pathwayIds) ? data.pathwayIds.map(String) : [],
     publishedLabel: String(data.publishedLabel || 'Published'),
     isSample: Boolean(data.isSample),
-    status: data.status === 'published' ? 'published' : 'draft',
+    status: mapContentStatusFromDb(data.status),
+    reviewNotes: typeof data.reviewNotes === 'string' ? data.reviewNotes : '',
+    reviewedByUid: typeof data.reviewedByUid === 'string' ? data.reviewedByUid : '',
     authorUid: String(data.authorUid || ''),
   };
 }
@@ -162,7 +247,9 @@ function docToAudio(id: string, data: Record<string, unknown>): StoredAudioEpiso
     featured: Boolean(data.featured),
     pathwayIds: Array.isArray(data.pathwayIds) ? data.pathwayIds.map(String) : [],
     isSample: Boolean(data.isSample),
-    status: data.status === 'published' ? 'published' : 'draft',
+    status: mapContentStatusFromDb(data.status),
+    reviewNotes: typeof data.reviewNotes === 'string' ? data.reviewNotes : '',
+    reviewedByUid: typeof data.reviewedByUid === 'string' ? data.reviewedByUid : '',
     authorUid: String(data.authorUid || ''),
   };
 }
@@ -191,8 +278,95 @@ function docToVideo(id: string, data: Record<string, unknown>): StoredVideoEntry
     featured: Boolean(data.featured),
     pathwayIds: Array.isArray(data.pathwayIds) ? data.pathwayIds.map(String) : [],
     isSample: Boolean(data.isSample),
-    status: data.status === 'published' ? 'published' : 'draft',
+    status: mapContentStatusFromDb(data.status),
+    reviewNotes: typeof data.reviewNotes === 'string' ? data.reviewNotes : '',
+    reviewedByUid: typeof data.reviewedByUid === 'string' ? data.reviewedByUid : '',
     authorUid: String(data.authorUid || ''),
+  };
+}
+
+function docToJournal(id: string, data: Record<string, unknown>): StoredJournal {
+  const tier =
+    data.tier === 'free' ||
+    data.tier === 'upcoming_paid' ||
+    data.tier === 'free_exercise' ||
+    data.tier === 'free_audio'
+      ? data.tier
+      : 'free';
+  return {
+    id,
+    title: String(data.title || ''),
+    subtitle: String(data.subtitle || ''),
+    description: String(data.description || ''),
+    tier,
+    availabilityLabel: String(data.availabilityLabel || ''),
+    formatLabel: String(data.formatLabel || ''),
+    imageUrl: typeof data.imageUrl === 'string' && data.imageUrl ? data.imageUrl : undefined,
+    downloadUrl:
+      typeof data.downloadUrl === 'string' && data.downloadUrl ? data.downloadUrl : undefined,
+    prompts: Array.isArray(data.prompts) ? data.prompts.map(String).slice(0, LIMITS.promptCount) : [],
+    featured: Boolean(data.featured),
+    status: mapContentStatusFromDb(data.status),
+    reviewNotes: typeof data.reviewNotes === 'string' ? data.reviewNotes : '',
+    reviewedByUid: typeof data.reviewedByUid === 'string' ? data.reviewedByUid : '',
+    authorUid: String(data.authorUid || ''),
+  };
+}
+
+function docToExercise(id: string, data: Record<string, unknown>): StoredReflectionExercise {
+  return {
+    id,
+    title: String(data.title || ''),
+    category:
+      typeof data.category === 'string' && data.category
+        ? (data.category as ReflectionExercise['category'])
+        : undefined,
+    prompt: String(data.prompt || ''),
+    guidance: String(data.guidance || ''),
+    estimatedMinutes: Math.max(1, Math.min(60, Number(data.estimatedMinutes) || 10)),
+    pathwayIds: Array.isArray(data.pathwayIds) ? data.pathwayIds.map(String) : [],
+    status: mapContentStatusFromDb(data.status),
+    reviewNotes: typeof data.reviewNotes === 'string' ? data.reviewNotes : '',
+    reviewedByUid: typeof data.reviewedByUid === 'string' ? data.reviewedByUid : '',
+    authorUid: String(data.authorUid || ''),
+  };
+}
+
+function docToMediaAsset(id: string, data: Record<string, unknown>): StoredMediaAsset {
+  return {
+    id,
+    title: String(data.title || ''),
+    assetType: mapMediaTypeFromDb(data.assetType),
+    url: String(data.url || ''),
+    storagePath: typeof data.storagePath === 'string' ? data.storagePath : '',
+    altText: String(data.altText || ''),
+    caption: String(data.caption || ''),
+    mimeType: String(data.mimeType || ''),
+    sizeBytes: Math.max(0, Number(data.sizeBytes) || 0),
+    status: mapMediaStatusFromDb(data.status),
+    authorUid: String(data.authorUid || ''),
+  };
+}
+
+function docToSiteSettings(data: Record<string, unknown>): StoredSiteSettings {
+  return {
+    siteTitle: String(data.siteTitle || DEFAULT_SITE_SETTINGS.siteTitle),
+    tagline: String(data.tagline || DEFAULT_SITE_SETTINGS.tagline),
+    centralMessage: String(data.centralMessage || DEFAULT_SITE_SETTINGS.centralMessage),
+    contactEmail: String(data.contactEmail || ''),
+    announcementEnabled: Boolean(data.announcementEnabled),
+    announcementText: String(data.announcementText || ''),
+    emergencyBannerHeading: String(
+      data.emergencyBannerHeading || DEFAULT_SITE_SETTINGS.emergencyBannerHeading
+    ),
+    emergencyBannerNote: String(
+      data.emergencyBannerNote || DEFAULT_SITE_SETTINGS.emergencyBannerNote
+    ),
+    seoDescription: String(data.seoDescription || DEFAULT_SITE_SETTINGS.seoDescription),
+    instagramUrl: String(data.instagramUrl || ''),
+    youtubeUrl: String(data.youtubeUrl || ''),
+    podcastUrl: String(data.podcastUrl || ''),
+    updatedByUid: String(data.updatedByUid || ''),
   };
 }
 
@@ -207,7 +381,9 @@ function docToResource(id: string, data: Record<string, unknown>): StoredResourc
     pathwayIds: Array.isArray(data.pathwayIds) ? data.pathwayIds.map(String) : [],
     externalUrl: typeof data.externalUrl === 'string' && data.externalUrl ? data.externalUrl : undefined,
     pendingVerification: Boolean(data.pendingVerification),
-    status: data.status === 'published' ? 'published' : 'draft',
+    status: mapContentStatusFromDb(data.status),
+    reviewNotes: typeof data.reviewNotes === 'string' ? data.reviewNotes : '',
+    reviewedByUid: typeof data.reviewedByUid === 'string' ? data.reviewedByUid : '',
     authorUid: String(data.authorUid || ''),
   };
 }
@@ -249,28 +425,36 @@ function docToSupport(id: string, data: Record<string, unknown>): StoredSupportE
 // Public one-time reads (bounded with limit(); zero unverified support leakage)
 // -----------------------------------------------------------------------------
 export async function fetchPublicContent(): Promise<PublicSiteContent> {
-  const [articlesSnap, audioSnap, videoSnap, resSnap, supportSnap] = await Promise.all([
-    getDocs(query(collection(db, 'articles'), where('status', '==', 'published'), limit(50))).catch(
-      () => null
-    ),
-    getDocs(
-      query(collection(db, 'audio_episodes'), where('status', '==', 'published'), limit(50))
-    ).catch(() => null),
-    getDocs(query(collection(db, 'videos'), where('status', '==', 'published'), limit(50))).catch(
-      () => null
-    ),
-    getDocs(query(collection(db, 'resources'), where('status', '==', 'published'), limit(50))).catch(
-      () => null
-    ),
-    getDocs(
-      query(
-        collection(db, 'support_directory'),
-        where('verified', '==', true),
-        where('publicationStatus', '==', 'published'),
-        limit(100)
-      )
-    ).catch(() => null),
-  ]);
+  const [articlesSnap, audioSnap, videoSnap, journalsSnap, exSnap, resSnap, supportSnap, settingsSnap] =
+    await Promise.all([
+      getDocs(query(collection(db, 'articles'), where('status', '==', 'published'), limit(50))).catch(
+        () => null
+      ),
+      getDocs(
+        query(collection(db, 'audio_episodes'), where('status', '==', 'published'), limit(50))
+      ).catch(() => null),
+      getDocs(query(collection(db, 'videos'), where('status', '==', 'published'), limit(50))).catch(
+        () => null
+      ),
+      getDocs(query(collection(db, 'journals'), where('status', '==', 'published'), limit(50))).catch(
+        () => null
+      ),
+      getDocs(
+        query(collection(db, 'reflection_exercises'), where('status', '==', 'published'), limit(50))
+      ).catch(() => null),
+      getDocs(query(collection(db, 'resources'), where('status', '==', 'published'), limit(50))).catch(
+        () => null
+      ),
+      getDocs(
+        query(
+          collection(db, 'support_directory'),
+          where('verified', '==', true),
+          where('publicationStatus', '==', 'published'),
+          limit(100)
+        )
+      ).catch(() => null),
+      getDoc(doc(db, 'site_settings', 'general')).catch(() => null),
+    ]);
 
   const articles = articlesSnap
     ? articlesSnap.docs.map((d) => docToArticle(d.id, d.data() as Record<string, unknown>))
@@ -281,6 +465,12 @@ export async function fetchPublicContent(): Promise<PublicSiteContent> {
   const videos = videoSnap
     ? videoSnap.docs.map((d) => docToVideo(d.id, d.data() as Record<string, unknown>))
     : [];
+  const journals = journalsSnap
+    ? journalsSnap.docs.map((d) => docToJournal(d.id, d.data() as Record<string, unknown>))
+    : [];
+  const reflectionExercises = exSnap
+    ? exSnap.docs.map((d) => docToExercise(d.id, d.data() as Record<string, unknown>))
+    : [];
   const resources = resSnap
     ? resSnap.docs.map((d) => docToResource(d.id, d.data() as Record<string, unknown>))
     : [];
@@ -290,14 +480,23 @@ export async function fetchPublicContent(): Promise<PublicSiteContent> {
         .map((d) => docToSupport(d.id, d.data() as Record<string, unknown>))
         .filter((entry) => isPubliclyCurrentSupportEntry(entry))
     : [];
+  const siteSettings =
+    settingsSnap && settingsSnap.exists()
+      ? docToSiteSettings(settingsSnap.data() as Record<string, unknown>)
+      : null;
 
   return {
     articles,
     audioEpisodes,
     videos,
+    journals,
+    reflectionExercises,
     resources,
     verifiedSupport,
-    loadedFromFirestore: Boolean(articlesSnap || audioSnap || videoSnap || resSnap || supportSnap),
+    siteSettings,
+    loadedFromFirestore: Boolean(
+      articlesSnap || audioSnap || videoSnap || journalsSnap || exSnap || resSnap || supportSnap
+    ),
   };
 }
 
@@ -397,31 +596,74 @@ export interface AdminDashboardCounts {
   articles: number;
   audio: number;
   videos: number;
+  journals: number;
+  exercises: number;
   resources: number;
+  media: number;
   support: number;
   enquiries: number;
   subscribers: number;
   admins: number;
 }
 
+export async function verifyAdminSessionWithServer(
+  idToken: string
+): Promise<{ ok: boolean; email?: string; verifiedAt?: string; error?: string }> {
+  try {
+    const res = await fetch('/api/admin/verify', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${idToken}` },
+    });
+    const data = (await res.json()) as {
+      ok?: boolean;
+      email?: string;
+      verifiedAt?: string;
+      error?: string;
+    };
+    if (!res.ok || !data.ok) {
+      return { ok: false, error: data.error || 'Server verification rejected.' };
+    }
+    return { ok: true, email: data.email, verifiedAt: data.verifiedAt };
+  } catch {
+    return { ok: false, error: 'Could not reach server verification endpoint.' };
+  }
+}
+
 export async function fetchAdminCounts(): Promise<AdminDashboardCounts> {
-  const [articles, audio, videos, resources, support, enquiries, subscribers, admins] =
-    await Promise.all([
-      getCountFromServer(collection(db, 'articles')),
-      getCountFromServer(collection(db, 'audio_episodes')),
-      getCountFromServer(collection(db, 'videos')),
-      getCountFromServer(collection(db, 'resources')),
-      getCountFromServer(collection(db, 'support_directory')),
-      getCountFromServer(collection(db, 'enquiries')),
-      getCountFromServer(collection(db, 'newsletter_subscribers')),
-      getCountFromServer(collection(db, 'admins')),
-    ]);
+  const [
+    articles,
+    audio,
+    videos,
+    journals,
+    exercises,
+    resources,
+    media,
+    support,
+    enquiries,
+    subscribers,
+    admins,
+  ] = await Promise.all([
+    getCountFromServer(collection(db, 'articles')),
+    getCountFromServer(collection(db, 'audio_episodes')),
+    getCountFromServer(collection(db, 'videos')),
+    getCountFromServer(collection(db, 'journals')),
+    getCountFromServer(collection(db, 'reflection_exercises')),
+    getCountFromServer(collection(db, 'resources')),
+    getCountFromServer(collection(db, 'media_assets')),
+    getCountFromServer(collection(db, 'support_directory')),
+    getCountFromServer(collection(db, 'enquiries')),
+    getCountFromServer(collection(db, 'newsletter_subscribers')),
+    getCountFromServer(collection(db, 'admins')),
+  ]);
 
   return {
     articles: articles.data().count,
     audio: audio.data().count,
     videos: videos.data().count,
+    journals: journals.data().count,
+    exercises: exercises.data().count,
     resources: resources.data().count,
+    media: media.data().count,
     support: support.data().count,
     enquiries: enquiries.data().count,
     subscribers: subscribers.data().count,
@@ -453,6 +695,45 @@ export async function listAdminVideos(): Promise<StoredVideoEntry[]> {
     return snap.docs.map((d) => docToVideo(d.id, d.data() as Record<string, unknown>));
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, 'videos');
+  }
+}
+
+export async function listAdminJournals(): Promise<StoredJournal[]> {
+  try {
+    const snap = await getDocs(query(collection(db, 'journals'), limit(100)));
+    return snap.docs.map((d) => docToJournal(d.id, d.data() as Record<string, unknown>));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'journals');
+  }
+}
+
+export async function listAdminExercises(): Promise<StoredReflectionExercise[]> {
+  try {
+    const snap = await getDocs(query(collection(db, 'reflection_exercises'), limit(100)));
+    return snap.docs.map((d) => docToExercise(d.id, d.data() as Record<string, unknown>));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'reflection_exercises');
+  }
+}
+
+export async function listAdminMediaAssets(): Promise<StoredMediaAsset[]> {
+  try {
+    const snap = await getDocs(query(collection(db, 'media_assets'), limit(100)));
+    return snap.docs.map((d) => docToMediaAsset(d.id, d.data() as Record<string, unknown>));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'media_assets');
+  }
+}
+
+export async function fetchSiteSettings(): Promise<StoredSiteSettings> {
+  try {
+    const snap = await getDoc(doc(db, 'site_settings', 'general'));
+    if (snap.exists()) {
+      return docToSiteSettings(snap.data() as Record<string, unknown>);
+    }
+    return { ...DEFAULT_SITE_SETTINGS, updatedByUid: '' };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, 'site_settings/general');
   }
 }
 
@@ -561,6 +842,8 @@ export async function saveArticle(
     publishedLabel: clampString(draft.publishedLabel || 'Published', LIMITS.publishedLabel),
     isSample: Boolean(draft.isSample),
     status: draft.status,
+    reviewNotes: clampString(draft.reviewNotes || '', LIMITS.reviewNotes),
+    reviewedByUid: draft.reviewedByUid || '',
     updatedAt: serverTimestamp(),
   };
 
@@ -610,6 +893,8 @@ export async function saveAudioEpisode(
     pathwayIds: draft.pathwayIds.slice(0, LIMITS.pathwayCount),
     isSample: Boolean(draft.isSample),
     status: draft.status,
+    reviewNotes: clampString(draft.reviewNotes || '', LIMITS.reviewNotes),
+    reviewedByUid: draft.reviewedByUid || '',
     updatedAt: serverTimestamp(),
   };
 
@@ -657,6 +942,8 @@ export async function saveVideoEntry(
     pathwayIds: draft.pathwayIds.slice(0, LIMITS.pathwayCount),
     isSample: Boolean(draft.isSample),
     status: draft.status,
+    reviewNotes: clampString(draft.reviewNotes || '', LIMITS.reviewNotes),
+    reviewedByUid: draft.reviewedByUid || '',
     updatedAt: serverTimestamp(),
   };
 
@@ -699,6 +986,8 @@ export async function saveResourceItem(
     externalUrl: sanitizeHttpsInput(draft.externalUrl || ''),
     pendingVerification: Boolean(draft.pendingVerification),
     status: draft.status,
+    reviewNotes: clampString(draft.reviewNotes || '', LIMITS.reviewNotes),
+    reviewedByUid: draft.reviewedByUid || '',
     updatedAt: serverTimestamp(),
   };
 
@@ -715,6 +1004,191 @@ export async function saveResourceItem(
     return ref.id;
   } catch (error) {
     handleFirestoreError(error, draft.id ? OperationType.UPDATE : OperationType.CREATE, path);
+  }
+}
+
+export async function transitionContentStatus(
+  collectionName: WorkflowCollection,
+  id: string,
+  adminUid: string,
+  status: ContentStatus,
+  reviewNotes?: string
+): Promise<void> {
+  const payload: Record<string, unknown> = {
+    status,
+    updatedAt: serverTimestamp(),
+  };
+  if (reviewNotes !== undefined) {
+    payload.reviewNotes = clampString(reviewNotes, LIMITS.reviewNotes);
+  }
+  if (status === 'published' || reviewNotes !== undefined) {
+    payload.reviewedByUid = adminUid;
+  }
+  try {
+    await updateDoc(doc(db, collectionName, id), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `${collectionName}/${id}`);
+  }
+}
+
+export async function saveJournal(
+  adminUid: string,
+  draft: Omit<StoredJournal, 'id' | 'authorUid'> & { id?: string }
+): Promise<string> {
+  const path = 'journals';
+  const cleanPrompts = (draft.prompts || [])
+    .map((p) => clampString(p, LIMITS.promptItem))
+    .filter(Boolean)
+    .slice(0, LIMITS.promptCount);
+  const payload = {
+    title: clampString(draft.title, LIMITS.title),
+    subtitle: clampString(draft.subtitle, LIMITS.subtitle),
+    description: clampString(draft.description, LIMITS.description),
+    tier: draft.tier,
+    availabilityLabel: clampString(draft.availabilityLabel, LIMITS.availabilityLabel),
+    formatLabel: clampString(draft.formatLabel, LIMITS.formatLabel),
+    imageUrl: sanitizeImageInput(draft.imageUrl || ''),
+    downloadUrl: sanitizeHttpsInput(draft.downloadUrl || ''),
+    prompts: cleanPrompts,
+    featured: Boolean(draft.featured),
+    status: draft.status,
+    reviewNotes: clampString(draft.reviewNotes || '', LIMITS.reviewNotes),
+    reviewedByUid: draft.reviewedByUid || '',
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    if (draft.id) {
+      await updateDoc(doc(db, path, draft.id), payload);
+      return draft.id;
+    }
+    const ref = await addDoc(collection(db, path), {
+      ...payload,
+      authorUid: adminUid,
+      createdAt: serverTimestamp(),
+    });
+    return ref.id;
+  } catch (error) {
+    handleFirestoreError(error, draft.id ? OperationType.UPDATE : OperationType.CREATE, path);
+  }
+}
+
+export async function deleteJournal(id: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'journals', id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `journals/${id}`);
+  }
+}
+
+export async function saveReflectionExercise(
+  adminUid: string,
+  draft: Omit<StoredReflectionExercise, 'id' | 'authorUid'> & { id?: string }
+): Promise<string> {
+  const path = 'reflection_exercises';
+  const payload = {
+    title: clampString(draft.title, LIMITS.title),
+    category: draft.category || '',
+    prompt: clampString(draft.prompt, LIMITS.exercisePromptText),
+    guidance: clampString(draft.guidance, LIMITS.exerciseGuidance),
+    estimatedMinutes: Math.max(1, Math.min(60, Math.round(draft.estimatedMinutes || 10))),
+    pathwayIds: draft.pathwayIds.slice(0, LIMITS.pathwayCount),
+    status: draft.status,
+    reviewNotes: clampString(draft.reviewNotes || '', LIMITS.reviewNotes),
+    reviewedByUid: draft.reviewedByUid || '',
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    if (draft.id) {
+      await updateDoc(doc(db, path, draft.id), payload);
+      return draft.id;
+    }
+    const ref = await addDoc(collection(db, path), {
+      ...payload,
+      authorUid: adminUid,
+      createdAt: serverTimestamp(),
+    });
+    return ref.id;
+  } catch (error) {
+    handleFirestoreError(error, draft.id ? OperationType.UPDATE : OperationType.CREATE, path);
+  }
+}
+
+export async function deleteReflectionExercise(id: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'reflection_exercises', id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `reflection_exercises/${id}`);
+  }
+}
+
+export async function saveMediaAsset(
+  adminUid: string,
+  draft: Omit<StoredMediaAsset, 'id' | 'authorUid'> & { id?: string }
+): Promise<string> {
+  const path = 'media_assets';
+  const payload = {
+    title: clampString(draft.title, LIMITS.title),
+    assetType: draft.assetType,
+    url: sanitizeImageInput(draft.url) || sanitizeHttpsInput(draft.url),
+    storagePath: clampString(draft.storagePath || '', LIMITS.storagePath),
+    altText: clampString(draft.altText, LIMITS.altText),
+    caption: clampString(draft.caption, LIMITS.caption),
+    mimeType: clampString(draft.mimeType, LIMITS.mimeType),
+    sizeBytes: Math.max(0, Math.min(104_857_600, Math.round(draft.sizeBytes || 0))),
+    status: draft.status,
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    if (draft.id) {
+      await updateDoc(doc(db, path, draft.id), payload);
+      return draft.id;
+    }
+    const ref = await addDoc(collection(db, path), {
+      ...payload,
+      authorUid: adminUid,
+      createdAt: serverTimestamp(),
+    });
+    return ref.id;
+  } catch (error) {
+    handleFirestoreError(error, draft.id ? OperationType.UPDATE : OperationType.CREATE, path);
+  }
+}
+
+export async function deleteMediaAsset(id: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'media_assets', id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `media_assets/${id}`);
+  }
+}
+
+export async function saveSiteSettings(adminUid: string, settings: SiteSettings): Promise<void> {
+  const path = 'site_settings/general';
+  try {
+    await setDoc(doc(db, 'site_settings', 'general'), {
+      siteTitle: clampString(settings.siteTitle, LIMITS.siteTitle),
+      tagline: clampString(settings.tagline, LIMITS.tagline),
+      centralMessage: clampString(settings.centralMessage, LIMITS.centralMessage),
+      contactEmail: clampString(settings.contactEmail, LIMITS.email).toLowerCase(),
+      announcementEnabled: Boolean(settings.announcementEnabled),
+      announcementText: clampString(settings.announcementText, LIMITS.announcementText),
+      emergencyBannerHeading: clampString(
+        settings.emergencyBannerHeading,
+        LIMITS.emergencyBannerHeading
+      ),
+      emergencyBannerNote: clampString(settings.emergencyBannerNote, LIMITS.emergencyBannerNote),
+      seoDescription: clampString(settings.seoDescription, LIMITS.seoDescription),
+      instagramUrl: sanitizeHttpsInput(settings.instagramUrl),
+      youtubeUrl: sanitizeHttpsInput(settings.youtubeUrl),
+      podcastUrl: sanitizeHttpsInput(settings.podcastUrl),
+      updatedByUid: adminUid,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
 

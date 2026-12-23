@@ -297,7 +297,7 @@ export const ARTICLES: Article[] = [
     title: 'When You Are Tired in a Way Sleep Alone Does Not Fix',
     category: 'Emotional Wellbeing',
     excerpt:
-      'Emotional fatigue is rarely cured by a single weekend. It asks for smaller burdens, honest boundaries, and steady gentleness.',
+      'Emotional fatigue is rarely eased by a single weekend. It asks for smaller burdens, honest boundaries, and steady gentleness.',
     body: [
       'There is a specific weariness that comes from holding too much together for too long—being the reliable one, smoothing every tension, keeping private worries out of sight.',
       'When that fatigue settles in, even small interruptions feel sharp. That reaction is not a character flaw; it is your inner reserve signaling that it needs genuine restoration.',

@@ -16,6 +16,16 @@ const PAGE_SEO: Record<PageId, { title: string; description: string }> = {
     description:
       'Explore gentle guidance tailored to what you would like help understanding today—no account needed and no personal data collected.',
   },
+  'seven-days': {
+    title: 'Seven Days of Reflection — Vivina Reflections',
+    description:
+      'A gentle seven-day guided reflection journey with printable prompts and private device-only notes. No registration required.',
+  },
+  shelf: {
+    title: 'My Quiet Shelf — Vivina Reflections',
+    description:
+      'Your locally saved bookmarks for articles, audio notes, videos, exercises, and downloadable worksheets—stored only on this device.',
+  },
   blog: {
     title: 'The Blog — Vivina Reflections',
     description:
@@ -55,6 +65,26 @@ const PAGE_SEO: Record<PageId, { title: string; description: string }> = {
     title: 'Contact — Vivina Reflections',
     description:
       'Send a private enquiry or subscribe to quiet reflections by email with transparent privacy wording.',
+  },
+  privacy: {
+    title: 'Privacy Policy & Data Controls — Vivina Reflections',
+    description:
+      'How Vivina Reflections handles device-local data, private enquiries, and newsletter subscriptions, plus tools to export, clear, or unsubscribe.',
+  },
+  terms: {
+    title: 'Terms of Use — Vivina Reflections',
+    description:
+      'Plain-language terms for reading, listening, watching, downloading personal reflection worksheets, and using Vivina Reflections.',
+  },
+  disclaimer: {
+    title: 'Non-Clinical & Emergency Disclaimer — Vivina Reflections',
+    description:
+      'Vivina Reflections is not a medical, psychiatric, clinical counselling, or emergency service, and does not diagnose, treat, or cure mental health conditions.',
+  },
+  'affiliate-disclosure': {
+    title: 'Affiliate & Commercial Disclosure — Vivina Reflections',
+    description:
+      'Transparent disclosure of commercial links, future paid resources, and our commitment to keeping crisis support free of advertising.',
   },
   admin: {
     title: 'Administrator Access — Vivina Reflections',

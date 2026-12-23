@@ -88,9 +88,10 @@ export function AboutPage({ onNavigate }: AboutPageProps) {
         <h2 className="font-serif text-3xl text-[#362F2A]">What this platform is—and is not</h2>
         <p className="mt-4 text-[16px] leading-[1.85] text-[#554B43]">
           Vivina Reflections is a place for reflective essays, storytelling, audio companions, and
-          self-reflection journals. It is not a medical practice, crisis intervention hotline, or
-          online therapy service. When life calls for direct professional or emergency support, we
-          encourage visitors to use verified local services and trusted people in their community.
+          self-reflection journals. It is not a medical, psychiatric, clinical counselling, or
+          emergency service, and it does not claim to diagnose, treat, or cure mental health
+          conditions. When life calls for direct professional or emergency support, we encourage
+          visitors to use verified local services and trusted people in their community.
         </p>
 
         <div className="mt-9 flex flex-wrap items-center gap-6">
@@ -110,6 +111,40 @@ export function AboutPage({ onNavigate }: AboutPageProps) {
             Get in touch
           </button>
         </div>
+
+        <nav
+          aria-label="Trust and legal pages"
+          className="mt-10 pt-6 border-t border-[#554B43]/15 flex flex-wrap gap-x-6 gap-y-2 text-xs text-[#554B43]"
+        >
+          <button
+            type="button"
+            onClick={() => onNavigate('disclaimer')}
+            className="hover:text-[#1F4020] hover:underline cursor-pointer"
+          >
+            Non-Clinical Disclaimer
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigate('privacy')}
+            className="hover:text-[#1F4020] hover:underline cursor-pointer"
+          >
+            Privacy Policy &amp; Data Controls
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigate('terms')}
+            className="hover:text-[#1F4020] hover:underline cursor-pointer"
+          >
+            Terms of Use
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigate('affiliate-disclosure')}
+            className="hover:text-[#1F4020] hover:underline cursor-pointer"
+          >
+            Affiliate Disclosure
+          </button>
+        </nav>
       </section>
     </div>
   );

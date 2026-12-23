@@ -64,3 +64,23 @@
 .editorial-rule {
   border-color: rgba(85, 75, 67, 0.14);
 }
+
+@media print {
+  header,
+  footer,
+  nav,
+  .no-print {
+    display: none !important;
+  }
+
+  body,
+  html,
+  main {
+    background: #ffffff !important;
+    color: #2b2621 !important;
+  }
+
+  main {
+    padding-bottom: 0 !important;
+  }
+}

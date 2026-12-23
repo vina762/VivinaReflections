@@ -7,11 +7,13 @@ import {
   Clock,
   FileText,
   Play,
+  Search,
 } from 'lucide-react';
 import { ARTICLES, BLOG_CATEGORIES, VIDEO_ENTRIES, VIDEO_SERIES } from '../data/content';
 import type { Article, NavigateOptions, PageId, VideoEntry } from '../types';
 import { ResilientImage } from '../components/ResilientImage';
 import { FilterBar } from '../components/FilterBar';
+import { BookmarkButton } from '../components/BookmarkButton';
 import { safeYouTubeId } from '../utils/url';
 
 interface WatchPageProps {
@@ -43,6 +45,7 @@ export function WatchPage({ videos, articles, initialSeries, onNavigate }: Watch
 
   const [selectedSeries, setSelectedSeries] = useState<string>(initialSeries || 'All');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
+  const [searchQuery, setSearchQuery] = useState('');
   const [featuredVideo, setFeaturedVideo] = useState<VideoEntry>(videoList[0]);
   const [showTranscript, setShowTranscript] = useState(true);
 
@@ -65,15 +68,21 @@ export function WatchPage({ videos, articles, initialSeries, onNavigate }: Watch
     return BLOG_CATEGORIES.filter((cat) => present.has(cat));
   }, [videoList]);
 
-  const filtered = useMemo(
-    () =>
-      videoList.filter((v) => {
-        const seriesMatch = selectedSeries === 'All' || v.series === selectedSeries;
-        const categoryMatch = selectedCategory === 'All' || v.category === selectedCategory;
-        return seriesMatch && categoryMatch;
-      }),
-    [videoList, selectedSeries, selectedCategory]
-  );
+  const filtered = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return videoList.filter((v) => {
+      const seriesMatch = selectedSeries === 'All' || v.series === selectedSeries;
+      const categoryMatch = selectedCategory === 'All' || v.category === selectedCategory;
+      const queryMatch =
+        !q ||
+        v.title.toLowerCase().includes(q) ||
+        v.description.toLowerCase().includes(q) ||
+        v.series.toLowerCase().includes(q) ||
+        (v.category && v.category.toLowerCase().includes(q)) ||
+        (v.transcript && v.transcript.toLowerCase().includes(q));
+      return seriesMatch && categoryMatch && queryMatch;
+    });
+  }, [videoList, selectedSeries, selectedCategory, searchQuery]);
 
   const verifiedYouTubeId = safeYouTubeId(featuredVideo?.youtubeId);
   const relatedArticles = useMemo(
@@ -203,6 +212,19 @@ export function WatchPage({ videos, articles, initialSeries, onNavigate }: Watch
               <p className="mt-4 text-[15px] leading-[1.75] text-[#4A423A]">
                 {featuredVideo.description}
               </p>
+              <div className="mt-4">
+                <BookmarkButton
+                  compact
+                  item={{
+                    id: featuredVideo.id,
+                    kind: 'video',
+                    title: featuredVideo.title,
+                    subtitle: `${featuredVideo.series} · ${featuredVideo.durationLabel}`,
+                    summary: featuredVideo.description,
+                    filter: featuredVideo.series,
+                  }}
+                />
+              </div>
             </div>
 
             {relatedArticles.length > 0 && (
@@ -236,8 +258,26 @@ export function WatchPage({ videos, articles, initialSeries, onNavigate }: Watch
         </section>
       )}
 
-      {/* Series & Category Filters */}
-      <div className="py-7 border-b border-[#C9AF7A]/40 space-y-4">
+      {/* Search, Series & Category Filters */}
+      <div className="py-7 border-b border-[#C9AF7A]/40 space-y-5">
+        <div className="max-w-md relative">
+          <Search
+            className="w-4 h-4 text-[#4A423A]/60 absolute left-3.5 top-1/2 -translate-y-1/2"
+            aria-hidden="true"
+          />
+          <label htmlFor="watch-search" className="sr-only">
+            Search videos
+          </label>
+          <input
+            id="watch-search"
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search videos, series, or transcripts..."
+            className="w-full h-11 pl-10 pr-4 rounded-full bg-white border border-[#C9AF7A]/70 text-sm text-[#2B2621] placeholder:text-[#4A423A]/55 focus:outline-none focus:border-[#566B50]"
+          />
+        </div>
+
         <div className="flex flex-col sm:flex-row sm:items-center gap-3">
           <span className="text-[11px] uppercase tracking-[0.14em] text-[#7D5D1E] font-bold w-20 shrink-0">
             Series
@@ -268,12 +308,13 @@ export function WatchPage({ videos, articles, initialSeries, onNavigate }: Watch
       {/* Video Grid */}
       {filtered.length === 0 ? (
         <div className="py-16 text-center">
-          <p className="font-serif text-2xl text-[#1F4020]">No videos match both filters.</p>
+          <p className="font-serif text-2xl text-[#1F4020]">No videos match those filters.</p>
           <button
             type="button"
             onClick={() => {
               setSelectedSeries('All');
               setSelectedCategory('All');
+              setSearchQuery('');
             }}
             className="mt-4 text-sm text-[#566B50] underline cursor-pointer"
           >
@@ -334,6 +375,19 @@ export function WatchPage({ videos, articles, initialSeries, onNavigate }: Watch
                     </p>
                   </div>
                 </button>
+                <div className="mt-3">
+                  <BookmarkButton
+                    compact
+                    item={{
+                      id: video.id,
+                      kind: 'video',
+                      title: video.title,
+                      subtitle: `${video.series} · ${video.durationLabel}`,
+                      summary: video.description,
+                      filter: video.series,
+                    }}
+                  />
+                </div>
               </article>
             );
           })}

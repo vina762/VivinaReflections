@@ -10,6 +10,8 @@ import {
   Headphones,
   Pause,
   Play,
+  Printer,
+  Search,
 } from 'lucide-react';
 import type { Article, AudioEpisode, NavigateOptions, PageId } from '../types';
 import {
@@ -22,8 +24,10 @@ import {
 } from '../data/content';
 import { ResilientImage } from '../components/ResilientImage';
 import { FilterBar } from '../components/FilterBar';
+import { BookmarkButton } from '../components/BookmarkButton';
 import { safeHttpsUrl } from '../utils/url';
 import { formatSeconds } from '../utils/audio';
+import { downloadPrintableExerciseSheet } from '../utils/worksheets';
 
 interface ListenPageProps {
   episodes?: AudioEpisode[];
@@ -90,6 +94,7 @@ export function ListenPage({
 
   const [selectedSeries, setSelectedSeries] = useState<string>(initialSeries || 'All');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
+  const [searchQuery, setSearchQuery] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(episodeList[0]?.id ?? null);
 
   useEffect(() => {
@@ -101,15 +106,21 @@ export function ListenPage({
     return BLOG_CATEGORIES.filter((cat) => present.has(cat));
   }, [episodeList]);
 
-  const filtered = useMemo(
-    () =>
-      episodeList.filter((ep) => {
-        const seriesMatch = selectedSeries === 'All' || ep.series === selectedSeries;
-        const categoryMatch = selectedCategory === 'All' || ep.category === selectedCategory;
-        return seriesMatch && categoryMatch;
-      }),
-    [episodeList, selectedSeries, selectedCategory]
-  );
+  const filtered = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return episodeList.filter((ep) => {
+      const seriesMatch = selectedSeries === 'All' || ep.series === selectedSeries;
+      const categoryMatch = selectedCategory === 'All' || ep.category === selectedCategory;
+      const queryMatch =
+        !q ||
+        ep.title.toLowerCase().includes(q) ||
+        ep.description.toLowerCase().includes(q) ||
+        ep.series.toLowerCase().includes(q) ||
+        (ep.category && ep.category.toLowerCase().includes(q)) ||
+        (ep.transcript && ep.transcript.toLowerCase().includes(q));
+      return seriesMatch && categoryMatch && queryMatch;
+    });
+  }, [episodeList, selectedSeries, selectedCategory, searchQuery]);
 
   const playableCount = useMemo(
     () => episodeList.filter((ep) => Boolean(safeHttpsUrl(ep.audioUrl))).length,
@@ -152,8 +163,26 @@ export function ListenPage({
         </div>
       </header>
 
-      {/* Series & Category Filters */}
-      <div className="py-7 border-b border-[#C9AF7A]/40 space-y-4">
+      {/* Search, Series & Category Filters */}
+      <div className="py-7 border-b border-[#C9AF7A]/40 space-y-5">
+        <div className="max-w-md relative">
+          <Search
+            className="w-4 h-4 text-[#4A423A]/60 absolute left-3.5 top-1/2 -translate-y-1/2"
+            aria-hidden="true"
+          />
+          <label htmlFor="listen-search" className="sr-only">
+            Search audio episodes
+          </label>
+          <input
+            id="listen-search"
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search episodes, series, or transcripts..."
+            className="w-full h-11 pl-10 pr-4 rounded-full bg-white border border-[#C9AF7A]/70 text-sm text-[#2B2621] placeholder:text-[#4A423A]/55 focus:outline-none focus:border-[#566B50]"
+          />
+        </div>
+
         <div className="flex flex-col sm:flex-row sm:items-center gap-3">
           <span className="text-[11px] uppercase tracking-[0.14em] text-[#7D5D1E] font-bold w-20 shrink-0">
             Series
@@ -184,12 +213,13 @@ export function ListenPage({
       {/* Episode List */}
       {filtered.length === 0 ? (
         <div className="py-16 text-center border-b border-[#E6DDC9]">
-          <p className="font-serif text-2xl text-[#1F4020]">No episodes match both filters.</p>
+          <p className="font-serif text-2xl text-[#1F4020]">No episodes match those filters.</p>
           <button
             type="button"
             onClick={() => {
               setSelectedSeries('All');
               setSelectedCategory('All');
+              setSearchQuery('');
             }}
             className="mt-4 text-sm text-[#566B50] underline cursor-pointer"
           >
@@ -282,20 +312,33 @@ export function ListenPage({
                     </p>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => setExpandedId(isExpanded ? null : episode.id)}
-                    aria-expanded={isExpanded}
-                    className="inline-flex items-center gap-1.5 text-xs tracking-wide text-[#566B50] hover:text-[#1F4020] self-start sm:self-center whitespace-nowrap shrink-0 cursor-pointer font-medium"
-                  >
-                    <FileText className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>{isExpanded ? 'Hide notes & transcript' : 'Notes, transcript & exercise'}</span>
-                    {isExpanded ? (
-                      <ChevronUp className="w-4 h-4" aria-hidden="true" />
-                    ) : (
-                      <ChevronDown className="w-4 h-4" aria-hidden="true" />
-                    )}
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-center shrink-0">
+                    <BookmarkButton
+                      compact
+                      item={{
+                        id: episode.id,
+                        kind: 'audio',
+                        title: episode.title,
+                        subtitle: `${episode.series}${displayDuration ? ` · ${displayDuration}` : ''}`,
+                        summary: episode.description,
+                        filter: episode.series,
+                      }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setExpandedId(isExpanded ? null : episode.id)}
+                      aria-expanded={isExpanded}
+                      className="inline-flex items-center gap-1.5 text-xs tracking-wide text-[#566B50] hover:text-[#1F4020] whitespace-nowrap shrink-0 cursor-pointer font-medium"
+                    >
+                      <FileText className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>{isExpanded ? 'Hide notes & transcript' : 'Notes, transcript & exercise'}</span>
+                      {isExpanded ? (
+                        <ChevronUp className="w-4 h-4" aria-hidden="true" />
+                      ) : (
+                        <ChevronDown className="w-4 h-4" aria-hidden="true" />
+                      )}
+                    </button>
+                  </div>
                 </div>
 
                 {isExpanded && (
@@ -327,10 +370,26 @@ export function ListenPage({
                     {/* Companion Exercise & Related Articles */}
                     <div className="space-y-5">
                       <div className="bg-[#F3EDE0]/80 border border-[#566B50]/30 rounded-2xl p-5">
-                        <h3 className="flex items-center gap-1.5 text-xs uppercase tracking-[0.14em] text-[#1F4020] font-bold mb-2">
-                          <Compass className="w-3.5 h-3.5 text-[#566B50]" aria-hidden="true" />
-                          <span>Reflection exercise</span>
-                        </h3>
+                        <div className="flex items-center justify-between gap-2 mb-2">
+                          <h3 className="flex items-center gap-1.5 text-xs uppercase tracking-[0.14em] text-[#1F4020] font-bold">
+                            <Compass className="w-3.5 h-3.5 text-[#566B50]" aria-hidden="true" />
+                            <span>Reflection exercise</span>
+                          </h3>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              downloadPrintableExerciseSheet(
+                                episode.title,
+                                `${episode.series} · Companion Reflection Exercise`,
+                                [episode.exercisePrompt || fallbackExercise.prompt]
+                              )
+                            }
+                            className="inline-flex items-center gap-1 h-7 px-2.5 rounded-full border border-[#566B50]/35 bg-white text-[11px] font-medium text-[#1F4020] hover:bg-[#FAF6EE] cursor-pointer shrink-0"
+                          >
+                            <Printer className="w-3 h-3" aria-hidden="true" />
+                            <span>Print exercise</span>
+                          </button>
+                        </div>
                         {episode.exercisePrompt ? (
                           <p className="text-sm leading-relaxed text-[#2B2621]">
                             {episode.exercisePrompt}

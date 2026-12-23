@@ -3,11 +3,16 @@ import { Check } from 'lucide-react';
 import type { AudioEpisode, NavigateOptions, PageId } from './types';
 import { ARTICLES } from './data/content';
 import { fetchPublicContent, type PublicSiteContent } from './firebase/contentService';
+import { ReaderProvider } from './context/ReaderContext';
 import { Layout } from './components/Layout';
 import { AudioBar } from './components/AudioBar';
+import { GlobalSearchModal } from './components/GlobalSearchModal';
+import { PrivacyControlsModal } from './components/PrivacyControlsModal';
 import { HomePage } from './pages/HomePage';
 import { StartHerePage } from './pages/StartHerePage';
 import { ReflectionCompassPage } from './pages/ReflectionCompassPage';
+import { SevenDaysPage } from './pages/SevenDaysPage';
+import { QuietShelfPage } from './pages/QuietShelfPage';
 import { BlogPage } from './pages/BlogPage';
 import { ListenPage } from './pages/ListenPage';
 import { WatchPage } from './pages/WatchPage';
@@ -16,6 +21,10 @@ import { SupportPage } from './pages/SupportPage';
 import { ResourcesPage } from './pages/ResourcesPage';
 import { AboutPage } from './pages/AboutPage';
 import { ContactPage } from './pages/ContactPage';
+import { PrivacyPage } from './pages/PrivacyPage';
+import { TermsPage } from './pages/TermsPage';
+import { DisclaimerPage } from './pages/DisclaimerPage';
+import { AffiliateDisclosurePage } from './pages/AffiliateDisclosurePage';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { applyPageSeo } from './utils/seo';
@@ -27,6 +36,8 @@ const PATH_TO_PAGE: Record<string, PageId> = {
   '/': 'home',
   '/start-here': 'start-here',
   '/reflection-compass': 'compass',
+  '/seven-days': 'seven-days',
+  '/my-quiet-shelf': 'shelf',
   '/blog': 'blog',
   '/listen': 'listen',
   '/watch': 'watch',
@@ -35,6 +46,10 @@ const PATH_TO_PAGE: Record<string, PageId> = {
   '/resources': 'resources',
   '/about': 'about',
   '/contact': 'contact',
+  '/privacy': 'privacy',
+  '/terms': 'terms',
+  '/disclaimer': 'disclaimer',
+  '/affiliate-disclosure': 'affiliate-disclosure',
   '/admin': 'admin',
 };
 
@@ -42,6 +57,8 @@ const PAGE_TO_PATH: Record<PageId, string> = {
   home: '/',
   'start-here': '/start-here',
   compass: '/reflection-compass',
+  'seven-days': '/seven-days',
+  shelf: '/my-quiet-shelf',
   blog: '/blog',
   listen: '/listen',
   watch: '/watch',
@@ -50,6 +67,10 @@ const PAGE_TO_PATH: Record<PageId, string> = {
   resources: '/resources',
   about: '/about',
   contact: '/contact',
+  privacy: '/privacy',
+  terms: '/terms',
+  disclaimer: '/disclaimer',
+  'affiliate-disclosure': '/affiliate-disclosure',
   admin: '/admin',
   'not-found': '/',
 };
@@ -82,9 +103,16 @@ function parseLocation(): RouteState {
   const pathway = params.get('pathway');
   const topic = params.get('topic');
   const filter = params.get('category') || params.get('series');
+  const dayParam = params.get('day');
   if (pathway) options.pathwayId = pathway;
   if (topic) options.topic = topic;
   if (filter) options.filter = filter;
+  if (dayParam) {
+    const parsedDay = Number.parseInt(dayParam, 10);
+    if (Number.isFinite(parsedDay) && parsedDay >= 1 && parsedDay <= 7) {
+      options.day = parsedDay;
+    }
+  }
 
   return { page, options };
 }
@@ -112,22 +140,30 @@ function buildUrl(page: PageId, options: NavigateOptions | undefined, articlesSo
   if (page === 'compass' && options?.topic) {
     return `/reflection-compass?topic=${encodeURIComponent(options.topic)}`;
   }
+  if (page === 'seven-days' && options?.day && options.day >= 1 && options.day <= 7) {
+    return `/seven-days?day=${options.day}`;
+  }
   return PAGE_TO_PATH[page] || '/';
 }
 
-export default function App() {
+function AppContent() {
   const initialRoute = useMemo(() => parseLocation(), []);
   const [currentPage, setCurrentPage] = useState<PageId>(initialRoute.page);
   const [navOptions, setNavOptions] = useState<NavigateOptions>(initialRoute.options);
   const [journalToast, setJournalToast] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [privacyOpen, setPrivacyOpen] = useState(false);
 
   // Live published/verified Firestore content (zero unverified support fallback)
   const [siteContent, setSiteContent] = useState<PublicSiteContent>({
     articles: [],
     audioEpisodes: [],
     videos: [],
+    journals: [],
+    reflectionExercises: [],
     resources: [],
     verifiedSupport: [],
+    siteSettings: null,
     loadedFromFirestore: false,
   });
 
@@ -478,7 +514,10 @@ export default function App() {
         currentPage={currentPage}
         onNavigate={handleNavigate}
         onGetJournal={handleGetJournal}
+        onOpenSearch={() => setSearchOpen(true)}
+        onOpenPrivacy={() => setPrivacyOpen(true)}
         hasAudioBar={Boolean(activeEpisode)}
+        siteSettings={siteContent.siteSettings}
       >
         {currentPage === 'home' && (
           <HomePage
@@ -511,10 +550,27 @@ export default function App() {
             onNavigate={handleNavigate}
           />
         )}
+        {currentPage === 'seven-days' && (
+          <SevenDaysPage
+            initialDay={navOptions.day}
+            articles={siteContent.articles}
+            audioEpisodes={siteContent.audioEpisodes}
+            videos={siteContent.videos}
+            onNavigate={handleNavigate}
+          />
+        )}
+        {currentPage === 'shelf' && (
+          <QuietShelfPage
+            articles={siteContent.articles}
+            onNavigate={handleNavigate}
+            onOpenPrivacy={() => setPrivacyOpen(true)}
+          />
+        )}
         {currentPage === 'blog' && (
           <BlogPage
             articles={siteContent.articles}
             audioEpisodes={siteContent.audioEpisodes}
+            videos={siteContent.videos}
             initialCategory={navOptions.filter}
             initialArticleId={navOptions.articleId}
             onArticleChange={handleArticleSelect}
@@ -541,7 +597,12 @@ export default function App() {
           />
         )}
         {currentPage === 'journey' && (
-          <JourneyPage onGetJournal={handleGetJournal} onNavigate={handleNavigate} />
+          <JourneyPage
+            journals={siteContent.journals}
+            exercises={siteContent.reflectionExercises}
+            onGetJournal={handleGetJournal}
+            onNavigate={handleNavigate}
+          />
         )}
         {currentPage === 'support' && (
           <SupportPage verifiedEntries={siteContent.verifiedSupport} />
@@ -556,7 +617,13 @@ export default function App() {
           />
         )}
         {currentPage === 'about' && <AboutPage onNavigate={handleNavigate} />}
-        {currentPage === 'contact' && <ContactPage />}
+        {currentPage === 'contact' && <ContactPage onNavigate={handleNavigate} />}
+        {currentPage === 'privacy' && <PrivacyPage onNavigate={handleNavigate} />}
+        {currentPage === 'terms' && <TermsPage onNavigate={handleNavigate} />}
+        {currentPage === 'disclaimer' && <DisclaimerPage onNavigate={handleNavigate} />}
+        {currentPage === 'affiliate-disclosure' && (
+          <AffiliateDisclosurePage onNavigate={handleNavigate} />
+        )}
         {currentPage === 'admin' && (
           <AdminDashboardPage
             onNavigate={handleNavigate}
@@ -565,6 +632,23 @@ export default function App() {
         )}
         {currentPage === 'not-found' && <NotFoundPage onNavigate={handleNavigate} />}
       </Layout>
+
+      <GlobalSearchModal
+        open={searchOpen}
+        onClose={() => setSearchOpen(false)}
+        articles={siteContent.articles}
+        audioEpisodes={siteContent.audioEpisodes}
+        videos={siteContent.videos}
+        resources={siteContent.resources}
+        exercises={siteContent.reflectionExercises}
+        onNavigate={handleNavigate}
+      />
+
+      <PrivacyControlsModal
+        open={privacyOpen}
+        onClose={() => setPrivacyOpen(false)}
+        onNavigate={handleNavigate}
+      />
 
       {activeEpisode && (
         <AudioBar
@@ -602,5 +686,13 @@ export default function App() {
         </div>
       )}
     </>
+  );
+}
+
+export default function App() {
+  return (
+    <ReaderProvider>
+      <AppContent />
+    </ReaderProvider>
   );
 }

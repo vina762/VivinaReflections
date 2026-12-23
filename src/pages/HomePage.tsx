@@ -1,7 +1,9 @@
 import {
   ArrowRight,
+  Bookmark,
   BookOpen,
   BookText,
+  Calendar,
   Compass,
   Download,
   Headphones,
@@ -29,6 +31,8 @@ import {
 } from '../data/content';
 import { ResilientImage } from '../components/ResilientImage';
 import { NewsletterForm } from '../components/NewsletterForm';
+import { FormatChoiceBar, type FormatFilter } from '../components/FormatChoiceBar';
+import { useReader } from '../context/ReaderContext';
 import { safeHttpsUrl, safeYouTubeId } from '../utils/url';
 
 interface HomePageProps {
@@ -67,10 +71,17 @@ export function HomePage({
   onGetJournal,
   onPlayEpisode,
 }: HomePageProps) {
+  const { copy, bookmarks, sevenDays } = useReader();
   const articleList = articles && articles.length > 0 ? articles : ARTICLES;
   const audioList = audioEpisodes && audioEpisodes.length > 0 ? audioEpisodes : AUDIO_EPISODES;
   const videoList = videos && videos.length > 0 ? videos : VIDEO_ENTRIES;
   const resourceList = resources && resources.length > 0 ? resources : RESOURCES;
+
+  const handleFormatPick = (choice: FormatFilter) => {
+    if (choice === 'read') onNavigate('blog');
+    else if (choice === 'listen') onNavigate('listen');
+    else if (choice === 'watch') onNavigate('watch');
+  };
 
   const leadArticle = articleList[0];
   const secondaryArticles = articleList.slice(1, 3);
@@ -272,6 +283,75 @@ export function HomePage({
 
           <div className="w-full">
             <NewsletterForm idPrefix="hero-letter" variant="compact" />
+          </div>
+        </div>
+      </section>
+
+      {/* 3b. READ, LISTEN OR WATCH + SEVEN DAYS & MY QUIET SHELF */}
+      <section className="bg-white border-b border-[#E6DDC9]">
+        <div className="max-w-7xl mx-auto px-6 lg:px-10 py-16 lg:py-20 space-y-10">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+            <div className="max-w-xl">
+              <p className="text-xs tracking-[0.18em] uppercase text-[#7D5D1E] font-bold mb-2">
+                Your Pace, Your Format
+              </p>
+              <h2 className="font-serif text-3xl sm:text-4xl text-[#1F4020] leading-tight">
+                {copy.formats.heading}
+              </h2>
+            </div>
+            <p className="text-sm text-[#4A423A] max-w-md leading-relaxed">
+              {copy.formats.sub}
+            </p>
+          </div>
+
+          <FormatChoiceBar selected="all" onSelect={handleFormatPick} showDescriptions />
+
+          <div className="grid md:grid-cols-2 gap-6 pt-2">
+            <div className="bg-[#FAF6EE] rounded-2xl border border-[#C9AF7A]/65 p-6 sm:p-7 flex flex-col justify-between gap-5">
+              <div>
+                <p className="inline-flex items-center gap-1.5 text-xs uppercase tracking-[0.16em] text-[#7D5D1E] font-bold">
+                  <Calendar className="w-4 h-4 text-[#566B50]" aria-hidden="true" />
+                  <span>{copy.nav.sevenDays}</span>
+                </p>
+                <h3 className="mt-2 font-serif text-2xl sm:text-[26px] text-[#1F4020] leading-snug">
+                  One quiet reflection a day, for seven days.
+                </h3>
+                <p className="mt-2 text-sm leading-relaxed text-[#4A423A]">
+                  Read, reflect privately in your browser, or print the full workbook. Progress stays on your device ({sevenDays.completedDays.length} of 7 days complete).
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigate('seven-days')}
+                className="inline-flex items-center gap-2 text-sm text-[#1F4020] font-medium hover:text-[#566B50] border-b border-[#C59B42] pb-1 self-start cursor-pointer"
+              >
+                <span>Open {copy.nav.sevenDays}</span>
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="bg-[#F3EDE0]/75 rounded-2xl border border-[#566B50]/25 p-6 sm:p-7 flex flex-col justify-between gap-5">
+              <div>
+                <p className="inline-flex items-center gap-1.5 text-xs uppercase tracking-[0.16em] text-[#1F4020] font-bold">
+                  <Bookmark className="w-4 h-4 text-[#566B50]" aria-hidden="true" />
+                  <span>{copy.nav.quietShelf}</span>
+                </p>
+                <h3 className="mt-2 font-serif text-2xl sm:text-[26px] text-[#1F4020] leading-snug">
+                  Keep reflections close without an account.
+                </h3>
+                <p className="mt-2 text-sm leading-relaxed text-[#4A423A]">
+                  Bookmark articles, episodes, videos, and worksheets locally on this device ({bookmarks.length} saved so far). Nothing you save is uploaded or shared.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigate('shelf')}
+                className="inline-flex items-center gap-2 text-sm text-[#1F4020] font-medium hover:text-[#566B50] border-b border-[#C59B42] pb-1 self-start cursor-pointer"
+              >
+                <span>Visit {copy.nav.quietShelf}</span>
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
           </div>
         </div>
       </section>
