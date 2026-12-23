@@ -4,6 +4,7 @@ import crypto from 'crypto';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
+import { createContentStudioRouter } from './server/contentStudio';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -221,7 +222,13 @@ async function startServer() {
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
 
-  app.use(express.json({ limit: '32kb' }));
+  const requireSameOrigin = (req: Request, res: Response, next: NextFunction) => {
+    if (!isAllowedOrigin(req)) {
+      res.status(403).json({ error: 'Cross-origin submission rejected.' });
+      return;
+    }
+    next();
+  };
 
   // Baseline security headers (deliberately no X-Frame-Options to preserve iframe preview embedding)
   app.use((_req: Request, res: Response, next: NextFunction) => {
@@ -236,17 +243,23 @@ async function startServer() {
     next();
   });
 
+  // Content Studio server-side AI router (uses its own 256kb JSON body limit)
+  app.use(
+    '/api/content-studio',
+    createContentStudioRouter({
+      rootDir: __dirname,
+      verifyIdToken: verifyFirebaseIdToken,
+      requireSameOrigin,
+      isRateLimited,
+    })
+  );
+
+  // Strict global body limit for public enquiry/newsletter and verification routes
+  app.use(express.json({ limit: '32kb' }));
+
   app.get('/api/health', (_req: Request, res: Response) => {
     res.json({ status: 'ok' });
   });
-
-  const requireSameOrigin = (req: Request, res: Response, next: NextFunction) => {
-    if (!isAllowedOrigin(req)) {
-      res.status(403).json({ error: 'Cross-origin submission rejected.' });
-      return;
-    }
-    next();
-  };
 
   // Contact enquiry pre-validation endpoint (same-origin, rate limit, honeypot, input checks)
   app.post('/api/enquiries', requireSameOrigin, (req: Request, res: Response) => {

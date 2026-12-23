@@ -25,12 +25,15 @@ import {
   listAdminArticles,
   listAdminAudio,
   listAdminCalendarItems,
+  listAdminContentHubs,
   listAdminEnquiries,
   listAdminExercises,
+  listAdminHubDeliverables,
   listAdminJournals,
   listAdminMediaAssets,
   listAdminResources,
   listAdmins,
+  listAdminStudioItems,
   listAdminSubscribers,
   listAdminSupport,
   listAdminTopicBank,
@@ -47,10 +50,13 @@ import {
   type StoredArticle,
   type StoredAudioEpisode,
   type StoredCalendarItem,
+  type StoredContentHub,
+  type StoredHubDeliverable,
   type StoredJournal,
   type StoredMediaAsset,
   type StoredReflectionExercise,
   type StoredResourceItem,
+  type StoredStudioItem,
   type StoredSupportEntry,
   type StoredTopicBankItem,
   type StoredVideoEntry,
@@ -70,6 +76,8 @@ import {
   WebsiteSettingsManager,
 } from '../components/admin/NewSectionManagers';
 import { ContentCalendarManager } from '../components/admin/ContentCalendarManager';
+import { ContentHubManager } from '../components/admin/ContentHubManager';
+import { ContentStudioWorkspace } from '../components/admin/content-studio/ContentStudioWorkspace';
 import { TopicBankManager } from '../components/admin/TopicBankManager';
 import { PATTERNS, sanitizeCsvCell } from '../firebase/validators';
 import { getSupportEffectiveStatus, needsAdminAttention } from '../utils/supportVerification';
@@ -81,6 +89,8 @@ interface AdminDashboardPageProps {
 
 type AdminTab =
   | 'overview'
+  | 'studio'
+  | 'hubs'
   | 'calendar'
   | 'topics'
   | 'review'
@@ -130,7 +140,11 @@ export function AdminDashboardPage({
   const [enquiries, setEnquiries] = useState<ContactEnquiryRecord[]>([]);
   const [subscribers, setSubscribers] = useState<NewsletterRecord[]>([]);
   const [calendarItems, setCalendarItems] = useState<StoredCalendarItem[]>([]);
+  const [contentHubs, setContentHubs] = useState<StoredContentHub[]>([]);
+  const [hubDeliverables, setHubDeliverables] = useState<StoredHubDeliverable[]>([]);
   const [topicBankItems, setTopicBankItems] = useState<StoredTopicBankItem[]>([]);
+  const [studioItems, setStudioItems] = useState<StoredStudioItem[]>([]);
+  const [studioRulesPending, setStudioRulesPending] = useState(false);
   const [admins, setAdmins] = useState<AdminMemberRecord[]>([]);
   const [seeding, setSeeding] = useState(false);
 
@@ -173,23 +187,27 @@ export function AdminDashboardPage({
     if (!authReady || !user || !isAdmin) return;
     setLoading(true);
     try {
-      const [c, a, au, v, j, ex, r, s, m, cfg, e, sub, cal, tb, ad] = await Promise.all([
-        fetchAdminCounts(),
-        listAdminArticles(),
-        listAdminAudio(),
-        listAdminVideos(),
-        listAdminJournals(),
-        listAdminExercises(),
-        listAdminResources(),
-        listAdminSupport(),
-        listAdminMediaAssets(),
-        fetchSiteSettings(),
-        listAdminEnquiries(),
-        listAdminSubscribers(),
-        listAdminCalendarItems(),
-        listAdminTopicBank(),
-        listAdmins(),
-      ]);
+      const [c, a, au, v, j, ex, r, s, m, cfg, e, sub, cal, tb, hubs, delivs, studioRes, ad] =
+        await Promise.all([
+          fetchAdminCounts(),
+          listAdminArticles(),
+          listAdminAudio(),
+          listAdminVideos(),
+          listAdminJournals(),
+          listAdminExercises(),
+          listAdminResources(),
+          listAdminSupport(),
+          listAdminMediaAssets(),
+          fetchSiteSettings(),
+          listAdminEnquiries(),
+          listAdminSubscribers(),
+          listAdminCalendarItems(),
+          listAdminTopicBank(),
+          listAdminContentHubs(),
+          listAdminHubDeliverables(),
+          listAdminStudioItems(),
+          listAdmins(),
+        ]);
       setCounts(c);
       setArticles(a);
       setAudio(au);
@@ -204,6 +222,10 @@ export function AdminDashboardPage({
       setSubscribers(sub);
       setCalendarItems(cal);
       setTopicBankItems(tb);
+      setContentHubs(hubs);
+      setHubDeliverables(delivs);
+      setStudioItems(studioRes.items);
+      setStudioRulesPending(studioRes.rulesPending);
       setAdmins(ad);
       if (syncPublic) {
         await onPublicContentChanged();
@@ -401,6 +423,8 @@ export function AdminDashboardPage({
 
   const tabs: { id: AdminTab; label: string; badge?: number }[] = [
     { id: 'overview', label: 'Overview' },
+    { id: 'studio', label: 'Content Studio' },
+    { id: 'hubs', label: `Central Topics (${counts?.contentHubs ?? 0})` },
     { id: 'calendar', label: `Calendar (${counts?.calendar ?? 0})` },
     { id: 'topics', label: `Topic Bank (${counts?.topicBank ?? 0})` },
     {
@@ -598,6 +622,8 @@ export function AdminDashboardPage({
                 { label: 'Media assets', value: counts?.media ?? 0, target: 'media' as AdminTab },
                 { label: 'Enquiries', value: counts?.enquiries ?? 0, target: 'enquiries' as AdminTab },
                 { label: 'Subscribers', value: counts?.subscribers ?? 0, target: 'newsletter' as AdminTab },
+                { label: 'Content Studio', value: studioItems.length, target: 'studio' as AdminTab },
+                { label: 'Central Topics', value: counts?.contentHubs ?? 0, target: 'hubs' as AdminTab },
                 { label: 'Calendar', value: counts?.calendar ?? 0, target: 'calendar' as AdminTab },
                 { label: 'Topic Bank', value: counts?.topicBank ?? 0, target: 'topics' as AdminTab },
                 { label: 'In review', value: totalReviewBadge, target: 'review' as AdminTab },
@@ -637,6 +663,40 @@ export function AdminDashboardPage({
               </button>
             </div>
           </div>
+        )}
+
+        {tab === 'studio' && (
+          <ContentStudioWorkspace
+            user={user}
+            studioItems={studioItems}
+            rulesPending={studioRulesPending}
+            hubs={contentHubs}
+            deliverables={hubDeliverables}
+            topics={topicBankItems}
+            calendarItems={calendarItems}
+            onDataChanged={() => refreshData(false)}
+            onFeedback={showFeedback}
+            onOpenCalendarTab={() => setTab('calendar')}
+            onOpenHubsTab={() => setTab('hubs')}
+            onOpenTopicsTab={() => setTab('topics')}
+          />
+        )}
+
+        {tab === 'hubs' && (
+          <ContentHubManager
+            adminUid={user.uid}
+            hubs={contentHubs}
+            deliverables={hubDeliverables}
+            topics={topicBankItems}
+            articles={articles}
+            audio={audio}
+            videos={videos}
+            exercises={exercises}
+            journals={journals}
+            resources={resources}
+            onChanged={() => refreshData(false)}
+            onFeedback={showFeedback}
+          />
         )}
 
         {tab === 'calendar' && (

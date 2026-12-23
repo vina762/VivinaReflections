@@ -108,7 +108,7 @@
         },
         "status": {
           "type": "string",
-          "enum": ["draft", "published"]
+          "enum": ["draft", "in_review", "published", "archived"]
         },
         "authorUid": {
           "type": "string",
@@ -877,6 +877,254 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "ContentHub": {
+      "title": "ContentHub",
+      "description": "Central content record anchoring a main topic and its linked deliverables across formats. Strictly administrator read/write only.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "pillar": {
+          "type": "string",
+          "enum": [
+            "Understanding Yourself",
+            "Healing and Recovery",
+            "Relationships",
+            "Life Decisions",
+            "Starting Again",
+            "Personal Growth",
+            "Emotional Wellbeing",
+            "Life's Difficult Truths"
+          ]
+        },
+        "audienceProblem": { "type": "string", "maxLength": 600 },
+        "centralMessage": { "type": "string", "maxLength": 600 },
+        "series": { "type": "string", "maxLength": 120 },
+        "targetPublishDate": { "type": "string", "maxLength": 40, "pattern": "^(|[0-9]{4}-[0-9]{2}-[0-9]{2})$" },
+        "sourceTopicId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["active", "ready", "published", "archived"] },
+        "notes": { "type": "string", "maxLength": 1500 },
+        "authorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title",
+        "pillar",
+        "audienceProblem",
+        "centralMessage",
+        "series",
+        "targetPublishDate",
+        "sourceTopicId",
+        "status",
+        "notes",
+        "authorUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "HubDeliverable": {
+      "title": "HubDeliverable",
+      "description": "Linked deliverable belonging to a Central Content Record (blog article, audio episode, main video, short video, Facebook post, reflection exercise, newsletter, or downloadable resource). Strictly administrator read/write only.",
+      "type": "object",
+      "properties": {
+        "hubId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "deliverableType": {
+          "type": "string",
+          "enum": [
+            "blog_article",
+            "audio_episode",
+            "main_video",
+            "short_video",
+            "facebook_post",
+            "reflection_exercise",
+            "newsletter",
+            "downloadable_resource"
+          ]
+        },
+        "title": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "completionStatus": {
+          "type": "string",
+          "enum": ["not_started", "in_progress", "in_review", "ready", "completed"]
+        },
+        "dueDate": { "type": "string", "maxLength": 40, "pattern": "^(|[0-9]{4}-[0-9]{2}-[0-9]{2})$" },
+        "linkedCollection": {
+          "type": "string",
+          "enum": ["", "articles", "audio_episodes", "videos", "reflection_exercises", "journals", "resources"]
+        },
+        "linkedRecordId": { "type": "string", "maxLength": 128 },
+        "externalUrl": { "type": "string", "maxLength": 500, "pattern": "^(|https://[^\\s]+)$" },
+        "notes": { "type": "string", "maxLength": 1500 },
+        "authorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "hubId",
+        "deliverableType",
+        "title",
+        "completionStatus",
+        "dueDate",
+        "linkedCollection",
+        "linkedRecordId",
+        "externalUrl",
+        "notes",
+        "authorUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StudioItem": {
+      "title": "StudioItem",
+      "description": "Editable AI-assisted Content Studio draft connected to a Central Topic (ContentHub). Supports 9-stage editorial workflow, section-based editing, non-destructive source versioning, and mandatory 9-point quality control before approval. Strictly administrator read/write only.",
+      "type": "object",
+      "properties": {
+        "hubId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "topicTitle": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "contentType": {
+          "type": "string",
+          "enum": [
+            "outline",
+            "article",
+            "audio_script",
+            "video_script",
+            "short_video_script",
+            "reflection_exercise",
+            "social_pack",
+            "newsletter",
+            "seo_metadata"
+          ]
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "Understanding Yourself",
+            "Healing and Recovery",
+            "Relationships",
+            "Life Decisions",
+            "Starting Again",
+            "Personal Growth",
+            "Emotional Wellbeing",
+            "Life's Difficult Truths"
+          ]
+        },
+        "platform": { "type": "string", "maxLength": 60 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "summary": { "type": "string", "maxLength": 1000 },
+        "sectionsCount": {
+          "type": "integer",
+          "description": "Count of ordered section documents stored in /studio_items/{itemId}/sections/{sectionId} (0 to 30)."
+        },
+        "bodyText": { "type": "string", "maxLength": 40000 },
+        "metadataJson": { "type": "string", "maxLength": 12000 },
+        "sourceItemId": { "type": "string", "maxLength": 128 },
+        "sourceVersionAtCreation": { "type": "integer" },
+        "status": {
+          "type": "string",
+          "enum": [
+            "planned",
+            "outline",
+            "draft",
+            "editing",
+            "under_review",
+            "approved",
+            "scheduled",
+            "published",
+            "archived"
+          ]
+        },
+        "scheduledDate": { "type": "string", "maxLength": 40, "pattern": "^(|[0-9]{4}-[0-9]{2}-[0-9]{2})$" },
+        "publishedDate": { "type": "string", "maxLength": 40, "pattern": "^(|[0-9]{4}-[0-9]{2}-[0-9]{2})$" },
+        "version": { "type": "integer" },
+        "qcChecklist": {
+          "type": "object",
+          "description": "All 9 Vivina Reflections editorial quality-control confirmations required before approval, scheduling, or publication."
+        },
+        "reviewerNote": { "type": "string", "maxLength": 1000 },
+        "approvedByUid": { "type": "string", "maxLength": 128 },
+        "approvedAtDate": { "type": "string", "maxLength": 40, "pattern": "^(|[0-9]{4}-[0-9]{2}-[0-9]{2})$" },
+        "linkedCmsCollection": {
+          "type": "string",
+          "enum": ["", "articles", "audio_episodes", "videos", "reflection_exercises", "journals", "resources"]
+        },
+        "linkedCmsRecordId": { "type": "string", "maxLength": 128 },
+        "aiGenerated": { "type": "boolean" },
+        "authorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "hubId",
+        "topicTitle",
+        "contentType",
+        "category",
+        "platform",
+        "title",
+        "summary",
+        "sectionsCount",
+        "bodyText",
+        "metadataJson",
+        "sourceItemId",
+        "sourceVersionAtCreation",
+        "status",
+        "scheduledDate",
+        "publishedDate",
+        "version",
+        "qcChecklist",
+        "reviewerNote",
+        "approvedByUid",
+        "approvedAtDate",
+        "linkedCmsCollection",
+        "linkedCmsRecordId",
+        "aiGenerated",
+        "authorUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StudioSection": {
+      "title": "StudioSection",
+      "description": "Individual validated section document stored in /studio_items/{itemId}/sections/{sectionId}. Every section is independently validated in Firestore rules.",
+      "type": "object",
+      "properties": {
+        "order": { "type": "integer", "description": "Zero-based display order (0 to 29)." },
+        "heading": { "type": "string", "maxLength": 200 },
+        "body": { "type": "string", "maxLength": 8000 },
+        "visualCue": { "type": "string", "maxLength": 1000 },
+        "authorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["order", "heading", "body", "visualCue", "authorUid", "updatedAt"]
     }
   },
   "firestore": {
@@ -935,6 +1183,22 @@
     "/topic_bank/{topicId}": {
       "schema": { "$ref": "#/entities/TopicBankItem" },
       "description": "Private searchable topic bank storing 90+ days of future editorial ideas. Strictly administrator read/write only."
+    },
+    "/content_hubs/{hubId}": {
+      "schema": { "$ref": "#/entities/ContentHub" },
+      "description": "Private central content records anchoring each main topic. Strictly administrator read/write only."
+    },
+    "/hub_deliverables/{deliverableId}": {
+      "schema": { "$ref": "#/entities/HubDeliverable" },
+      "description": "Private deliverables linked to a parent ContentHub record. Strictly administrator read/write only."
+    },
+    "/studio_items/{itemId}": {
+      "schema": { "$ref": "#/entities/StudioItem" },
+      "description": "Private Content Studio editable drafts, scripts, exercises, social packs, and SEO metadata linked to a parent ContentHub. Strictly administrator read/write only."
+    },
+    "/studio_items/{itemId}/sections/{sectionId}": {
+      "schema": { "$ref": "#/entities/StudioSection" },
+      "description": "Ordered Content Studio section documents (0..29). Strictly administrator read/write only with per-document schema validation and existsAfter parent integrity."
     }
   }
 }

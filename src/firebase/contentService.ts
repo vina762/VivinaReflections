@@ -12,6 +12,7 @@ import {
   setDoc,
   updateDoc,
   where,
+  writeBatch,
   type Timestamp,
 } from 'firebase/firestore';
 import type {
@@ -21,13 +22,24 @@ import type {
   CalendarChannel,
   CalendarItem,
   CalendarStatus,
+  ContentHub,
+  ContentHubStatus,
   ContentStatus,
+  DeliverableCompletionStatus,
+  DeliverableType,
+  HubDeliverable,
   JournalItem,
+  LinkedContentCollection,
   MediaAsset,
   MediaAssetType,
   ReflectionExercise,
   ResourceItem,
   SiteSettings,
+  StudioContentType,
+  StudioItem,
+  StudioQcChecklist,
+  StudioSection,
+  StudioWorkflowStatus,
   SupportEntry,
   SupportPublicationStatus,
   TopicBankItem,
@@ -51,6 +63,9 @@ import {
   sanitizeYouTubeInput,
   toSlug,
   VALID_CALENDAR_CHANNELS,
+  VALID_LINKED_COLLECTIONS,
+  VALID_STUDIO_CONTENT_TYPES,
+  VALID_STUDIO_STATUSES,
 } from './validators';
 import { isPubliclyCurrentSupportEntry } from '../utils/supportVerification';
 
@@ -154,6 +169,14 @@ export interface StoredCalendarItem extends CalendarItem {
 }
 
 export interface StoredTopicBankItem extends TopicBankItem {
+  authorUid: string;
+}
+
+export interface StoredContentHub extends ContentHub {
+  authorUid: string;
+}
+
+export interface StoredHubDeliverable extends HubDeliverable {
   authorUid: string;
 }
 
@@ -621,6 +644,7 @@ export interface AdminDashboardCounts {
   subscribers: number;
   calendar: number;
   topicBank: number;
+  contentHubs: number;
   admins: number;
 }
 
@@ -661,6 +685,7 @@ export async function fetchAdminCounts(): Promise<AdminDashboardCounts> {
     subscribers,
     calendar,
     topicBank,
+    contentHubs,
     admins,
   ] = await Promise.all([
     getCountFromServer(collection(db, 'articles')),
@@ -675,6 +700,7 @@ export async function fetchAdminCounts(): Promise<AdminDashboardCounts> {
     getCountFromServer(collection(db, 'newsletter_subscribers')),
     getCountFromServer(collection(db, 'editorial_calendar')),
     getCountFromServer(collection(db, 'topic_bank')),
+    getCountFromServer(collection(db, 'content_hubs')),
     getCountFromServer(collection(db, 'admins')),
   ]);
 
@@ -691,6 +717,7 @@ export async function fetchAdminCounts(): Promise<AdminDashboardCounts> {
     subscribers: subscribers.data().count,
     calendar: calendar.data().count,
     topicBank: topicBank.data().count,
+    contentHubs: contentHubs.data().count,
     admins: admins.data().count,
   };
 }
@@ -1557,6 +1584,176 @@ export async function deleteTopicBankItem(id: string): Promise<void> {
   }
 }
 
+function docToContentHub(id: string, data: Record<string, unknown>): StoredContentHub {
+  return {
+    id,
+    title: typeof data.title === 'string' ? data.title : '',
+    pillar: (typeof data.pillar === 'string' ? data.pillar : 'Understanding Yourself') as BlogCategory,
+    audienceProblem: typeof data.audienceProblem === 'string' ? data.audienceProblem : '',
+    centralMessage: typeof data.centralMessage === 'string' ? data.centralMessage : '',
+    series: typeof data.series === 'string' ? data.series : '',
+    targetPublishDate: typeof data.targetPublishDate === 'string' ? data.targetPublishDate : '',
+    sourceTopicId: typeof data.sourceTopicId === 'string' ? data.sourceTopicId : '',
+    status: (typeof data.status === 'string' ? data.status : 'active') as ContentHubStatus,
+    notes: typeof data.notes === 'string' ? data.notes : '',
+    authorUid: typeof data.authorUid === 'string' ? data.authorUid : '',
+  };
+}
+
+function docToHubDeliverable(id: string, data: Record<string, unknown>): StoredHubDeliverable {
+  const rawCol = typeof data.linkedCollection === 'string' ? data.linkedCollection : '';
+  const linkedCollection = VALID_LINKED_COLLECTIONS.includes(rawCol as LinkedContentCollection)
+    ? (rawCol as LinkedContentCollection)
+    : '';
+  return {
+    id,
+    hubId: typeof data.hubId === 'string' ? data.hubId : '',
+    deliverableType: (typeof data.deliverableType === 'string'
+      ? data.deliverableType
+      : 'blog_article') as DeliverableType,
+    title: typeof data.title === 'string' ? data.title : '',
+    completionStatus: (typeof data.completionStatus === 'string'
+      ? data.completionStatus
+      : 'not_started') as DeliverableCompletionStatus,
+    dueDate: typeof data.dueDate === 'string' ? data.dueDate : '',
+    linkedCollection,
+    linkedRecordId: typeof data.linkedRecordId === 'string' ? data.linkedRecordId : '',
+    externalUrl: typeof data.externalUrl === 'string' ? data.externalUrl : '',
+    notes: typeof data.notes === 'string' ? data.notes : '',
+    authorUid: typeof data.authorUid === 'string' ? data.authorUid : '',
+  };
+}
+
+export async function listAdminContentHubs(): Promise<StoredContentHub[]> {
+  try {
+    const snap = await getDocs(query(collection(db, 'content_hubs'), limit(200)));
+    return snap.docs
+      .map((d) => docToContentHub(d.id, d.data() as Record<string, unknown>))
+      .sort((a, b) => {
+        if (!a.targetPublishDate && !b.targetPublishDate) return a.title.localeCompare(b.title);
+        if (!a.targetPublishDate) return 1;
+        if (!b.targetPublishDate) return -1;
+        return a.targetPublishDate.localeCompare(b.targetPublishDate);
+      });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'content_hubs');
+  }
+}
+
+export async function listAdminHubDeliverables(): Promise<StoredHubDeliverable[]> {
+  try {
+    const snap = await getDocs(query(collection(db, 'hub_deliverables'), limit(500)));
+    return snap.docs.map((d) => docToHubDeliverable(d.id, d.data() as Record<string, unknown>));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'hub_deliverables');
+  }
+}
+
+export async function saveContentHub(
+  adminUid: string,
+  draft: Omit<StoredContentHub, 'id' | 'authorUid'> & { id?: string }
+): Promise<string> {
+  const path = 'content_hubs';
+  const payload = {
+    title: clampString(draft.title, LIMITS.title),
+    pillar: draft.pillar,
+    audienceProblem: clampString(draft.audienceProblem, LIMITS.topicProblem),
+    centralMessage: clampString(draft.centralMessage, LIMITS.topicCentralMessage),
+    series: clampString(draft.series, LIMITS.calendarSeries),
+    targetPublishDate: clampString(draft.targetPublishDate, 40),
+    sourceTopicId: clampString(draft.sourceTopicId, 128),
+    status: draft.status,
+    notes: clampString(draft.notes, LIMITS.hubNotes),
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    if (draft.id) {
+      await updateDoc(doc(db, path, draft.id), payload);
+      return draft.id;
+    }
+    const ref = await addDoc(collection(db, path), {
+      ...payload,
+      authorUid: adminUid,
+      createdAt: serverTimestamp(),
+    });
+    return ref.id;
+  } catch (error) {
+    handleFirestoreError(error, draft.id ? OperationType.UPDATE : OperationType.CREATE, path);
+  }
+}
+
+export async function deleteContentHub(
+  hubId: string,
+  deliverableIds: string[]
+): Promise<void> {
+  try {
+    // Remove linked deliverables first so no orphaned records remain
+    await Promise.all(
+      deliverableIds.map((delId) => deleteDoc(doc(db, 'hub_deliverables', delId)))
+    );
+    await deleteDoc(doc(db, 'content_hubs', hubId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `content_hubs/${hubId}`);
+  }
+}
+
+export async function saveHubDeliverable(
+  adminUid: string,
+  draft: Omit<StoredHubDeliverable, 'id' | 'authorUid'> & { id?: string }
+): Promise<string> {
+  const path = 'hub_deliverables';
+  const payload = {
+    deliverableType: draft.deliverableType,
+    title: clampString(draft.title, LIMITS.title),
+    completionStatus: draft.completionStatus,
+    dueDate: clampString(draft.dueDate, 40),
+    linkedCollection: draft.linkedCollection,
+    linkedRecordId: clampString(draft.linkedRecordId, 128),
+    externalUrl: sanitizeHttpsInput(draft.externalUrl),
+    notes: clampString(draft.notes, LIMITS.deliverableNotes),
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    if (draft.id) {
+      await updateDoc(doc(db, path, draft.id), payload);
+      return draft.id;
+    }
+    const ref = await addDoc(collection(db, path), {
+      ...payload,
+      hubId: draft.hubId,
+      authorUid: adminUid,
+      createdAt: serverTimestamp(),
+    });
+    return ref.id;
+  } catch (error) {
+    handleFirestoreError(error, draft.id ? OperationType.UPDATE : OperationType.CREATE, path);
+  }
+}
+
+export async function updateHubDeliverableStatus(
+  id: string,
+  completionStatus: DeliverableCompletionStatus
+): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'hub_deliverables', id), {
+      completionStatus,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `hub_deliverables/${id}`);
+  }
+}
+
+export async function deleteHubDeliverable(id: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'hub_deliverables', id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `hub_deliverables/${id}`);
+  }
+}
+
 // Explicit one-click admin action to import sample editorial content as drafts or published.
 // Never runs automatically on mount. NEVER seeds support_directory.
 export async function seedSampleEditorialContent(adminUid: string): Promise<number> {
@@ -1648,3 +1845,279 @@ export async function seedSampleEditorialContent(adminUid: string): Promise<numb
   void RESOURCES;
   return created;
 }
+
+// -----------------------------------------------------------------------------
+// Content Studio (/studio_items/{itemId}) — Strictly admin only
+// -----------------------------------------------------------------------------
+export interface StoredStudioItem extends StudioItem {
+  authorUid: string;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+function defaultQcChecklist(): StudioQcChecklist {
+  return {
+    realHumanConcern: false,
+    sufficientlyDeveloped: false,
+    genuineUnderstanding: false,
+    noGenericCliches: false,
+    compassionateTone: false,
+    practicalValue: false,
+    vivinaVoice: false,
+    accurateClaims: false,
+    meaningfulNextStep: false,
+  };
+}
+
+function toTimestampMs(val: unknown): number {
+  if (val && typeof val === 'object' && 'toMillis' in val && typeof (val as Timestamp).toMillis === 'function') {
+    return (val as Timestamp).toMillis();
+  }
+  return 0;
+}
+
+function docToStudioItem(id: string, data: Record<string, unknown>): StoredStudioItem {
+  const rawSections = Array.isArray(data.sections) ? data.sections : [];
+  const sections: StudioSection[] = rawSections
+    .slice(0, LIMITS.studioSectionCount)
+    .map((entry, index) => {
+      const obj = entry && typeof entry === 'object' ? (entry as Record<string, unknown>) : {};
+      return {
+        id: typeof obj.id === 'string' && obj.id ? obj.id.slice(0, LIMITS.studioSectionId) : `sec-${index + 1}`,
+        heading: typeof obj.heading === 'string' ? obj.heading.slice(0, LIMITS.studioSectionHeading) : '',
+        body: typeof obj.body === 'string' ? obj.body.slice(0, LIMITS.studioSectionBody) : '',
+        visualCue: typeof obj.visualCue === 'string' ? obj.visualCue.slice(0, LIMITS.studioVisualCue) : '',
+      };
+    });
+
+  const rawQc =
+    data.qcChecklist && typeof data.qcChecklist === 'object'
+      ? (data.qcChecklist as Record<string, unknown>)
+      : {};
+  const qcChecklist: StudioQcChecklist = {
+    realHumanConcern: rawQc.realHumanConcern === true,
+    sufficientlyDeveloped: rawQc.sufficientlyDeveloped === true,
+    genuineUnderstanding: rawQc.genuineUnderstanding === true,
+    noGenericCliches: rawQc.noGenericCliches === true,
+    compassionateTone: rawQc.compassionateTone === true,
+    practicalValue: rawQc.practicalValue === true,
+    vivinaVoice: rawQc.vivinaVoice === true,
+    accurateClaims: rawQc.accurateClaims === true,
+    meaningfulNextStep: rawQc.meaningfulNextStep === true,
+  };
+
+  const contentType = VALID_STUDIO_CONTENT_TYPES.includes(data.contentType as StudioContentType)
+    ? (data.contentType as StudioContentType)
+    : 'outline';
+  const status = VALID_STUDIO_STATUSES.includes(data.status as StudioWorkflowStatus)
+    ? (data.status as StudioWorkflowStatus)
+    : 'planned';
+  const linkedCmsCollection = VALID_LINKED_COLLECTIONS.includes(
+    data.linkedCmsCollection as LinkedContentCollection
+  )
+    ? (data.linkedCmsCollection as LinkedContentCollection)
+    : '';
+
+  return {
+    id,
+    hubId: typeof data.hubId === 'string' ? data.hubId : '',
+    topicTitle: typeof data.topicTitle === 'string' ? data.topicTitle : '',
+    contentType,
+    category: (typeof data.category === 'string' ? data.category : 'Understanding Yourself') as BlogCategory,
+    platform: typeof data.platform === 'string' ? data.platform : '',
+    title: typeof data.title === 'string' ? data.title : '',
+    summary: typeof data.summary === 'string' ? data.summary : '',
+    sections,
+    bodyText: typeof data.bodyText === 'string' ? data.bodyText : '',
+    metadataJson: typeof data.metadataJson === 'string' ? data.metadataJson : '{}',
+    sourceItemId: typeof data.sourceItemId === 'string' ? data.sourceItemId : '',
+    sourceVersionAtCreation:
+      typeof data.sourceVersionAtCreation === 'number' ? data.sourceVersionAtCreation : 0,
+    status,
+    scheduledDate: typeof data.scheduledDate === 'string' ? data.scheduledDate : '',
+    publishedDate: typeof data.publishedDate === 'string' ? data.publishedDate : '',
+    version: typeof data.version === 'number' && data.version >= 1 ? data.version : 1,
+    qcChecklist: { ...defaultQcChecklist(), ...qcChecklist },
+    reviewerNote: typeof data.reviewerNote === 'string' ? data.reviewerNote : '',
+    approvedByUid: typeof data.approvedByUid === 'string' ? data.approvedByUid : '',
+    approvedAtDate: typeof data.approvedAtDate === 'string' ? data.approvedAtDate : '',
+    linkedCmsCollection,
+    linkedCmsRecordId: typeof data.linkedCmsRecordId === 'string' ? data.linkedCmsRecordId : '',
+    aiGenerated: data.aiGenerated === true,
+    authorUid: typeof data.authorUid === 'string' ? data.authorUid : '',
+    createdAtMs: toTimestampMs(data.createdAt),
+    updatedAtMs: toTimestampMs(data.updatedAt),
+  };
+}
+
+export async function listAdminStudioItems(): Promise<{
+  items: StoredStudioItem[];
+  rulesPending: boolean;
+}> {
+  try {
+    const snap = await getDocs(query(collection(db, 'studio_items'), limit(200)));
+    const items = await Promise.all(
+      snap.docs.map(async (d) => {
+        const base = docToStudioItem(d.id, d.data() as Record<string, unknown>);
+        const secSnap = await getDocs(
+          query(collection(db, 'studio_items', d.id, 'sections'), limit(LIMITS.studioSectionCount))
+        );
+        const sections = secSnap.docs
+          .map((sd, idx) => {
+            const raw = sd.data() as Record<string, unknown>;
+            return {
+              order: typeof raw.order === 'number' ? raw.order : idx,
+              id: sd.id,
+              heading: typeof raw.heading === 'string' ? raw.heading.slice(0, LIMITS.studioSectionHeading) : '',
+              body: typeof raw.body === 'string' ? raw.body.slice(0, LIMITS.studioSectionBody) : '',
+              visualCue: typeof raw.visualCue === 'string' ? raw.visualCue.slice(0, LIMITS.studioVisualCue) : '',
+            };
+          })
+          .sort((a, b) => a.order - b.order)
+          .map(({ id, heading, body, visualCue }) => ({ id, heading, body, visualCue }));
+        return { ...base, sections };
+      })
+    );
+    items.sort((a, b) => b.updatedAtMs - a.updatedAtMs);
+    return { items, rulesPending: false };
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    if (msg.includes('permission-denied') || msg.includes('Missing or insufficient permissions')) {
+      // Expected prior to deploying the prepared /studio_items Firestore rules.
+      return { items: [], rulesPending: true };
+    }
+    handleFirestoreError(error, OperationType.LIST, 'studio_items');
+  }
+}
+
+function sanitizeSectionDocId(rawId: string, fallbackIndex: number): string {
+  const cleaned = rawId.trim().replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, LIMITS.studioSectionId);
+  return cleaned || `sec-${fallbackIndex + 1}`;
+}
+
+export async function saveStudioItem(
+  adminUid: string,
+  draft: Omit<StoredStudioItem, 'id' | 'authorUid' | 'createdAtMs' | 'updatedAtMs'> & {
+    id?: string;
+  }
+): Promise<string> {
+  const path = 'studio_items';
+  const cleanSections = draft.sections.slice(0, LIMITS.studioSectionCount).map((sec, idx) => ({
+    id: sanitizeSectionDocId(sec.id || `sec-${idx + 1}`, idx),
+    order: idx,
+    heading: clampString(sec.heading, LIMITS.studioSectionHeading),
+    body: clampString(sec.body, LIMITS.studioSectionBody),
+    visualCue: clampString(sec.visualCue, LIMITS.studioVisualCue),
+  }));
+
+  const payload = {
+    topicTitle: clampString(draft.topicTitle, LIMITS.title),
+    contentType: draft.contentType,
+    category: draft.category,
+    platform: clampString(draft.platform, LIMITS.studioPlatform),
+    title: clampString(draft.title, LIMITS.title),
+    summary: clampString(draft.summary, LIMITS.studioSummary),
+    sectionsCount: cleanSections.length,
+    bodyText: clampString(draft.bodyText, LIMITS.studioBodyText),
+    metadataJson: clampString(draft.metadataJson || '{}', LIMITS.studioMetadataJson),
+    sourceItemId: clampString(draft.sourceItemId, 128),
+    sourceVersionAtCreation: Math.max(0, Math.min(10000, Math.trunc(draft.sourceVersionAtCreation))),
+    status: draft.status,
+    scheduledDate: clampString(draft.scheduledDate, 40),
+    publishedDate: clampString(draft.publishedDate, 40),
+    version: Math.max(1, Math.min(10000, Math.trunc(draft.version))),
+    qcChecklist: {
+      realHumanConcern: draft.qcChecklist.realHumanConcern === true,
+      sufficientlyDeveloped: draft.qcChecklist.sufficientlyDeveloped === true,
+      genuineUnderstanding: draft.qcChecklist.genuineUnderstanding === true,
+      noGenericCliches: draft.qcChecklist.noGenericCliches === true,
+      compassionateTone: draft.qcChecklist.compassionateTone === true,
+      practicalValue: draft.qcChecklist.practicalValue === true,
+      vivinaVoice: draft.qcChecklist.vivinaVoice === true,
+      accurateClaims: draft.qcChecklist.accurateClaims === true,
+      meaningfulNextStep: draft.qcChecklist.meaningfulNextStep === true,
+    },
+    reviewerNote: clampString(draft.reviewerNote, LIMITS.studioReviewerNote),
+    approvedByUid: clampString(draft.approvedByUid, 128),
+    approvedAtDate: clampString(draft.approvedAtDate, 40),
+    linkedCmsCollection: draft.linkedCmsCollection,
+    linkedCmsRecordId: clampString(draft.linkedCmsRecordId, 128),
+    aiGenerated: draft.aiGenerated === true,
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    const targetRef = draft.id ? doc(db, path, draft.id) : doc(collection(db, path));
+    const batch = writeBatch(db);
+
+    let existingSecIds = new Set<string>();
+    if (draft.id) {
+      batch.update(targetRef, payload);
+      const existingSnap = await getDocs(
+        query(collection(db, path, draft.id, 'sections'), limit(LIMITS.studioSectionCount))
+      );
+      existingSecIds = new Set(existingSnap.docs.map((d) => d.id));
+      const keepIds = new Set(cleanSections.map((s) => s.id));
+      for (const oldDoc of existingSnap.docs) {
+        if (!keepIds.has(oldDoc.id)) {
+          batch.delete(oldDoc.ref);
+        }
+      }
+    } else {
+      batch.set(targetRef, {
+        ...payload,
+        hubId: draft.hubId,
+        version: 1,
+        approvedByUid: '',
+        approvedAtDate: '',
+        authorUid: adminUid,
+        createdAt: serverTimestamp(),
+      });
+    }
+
+    for (const sec of cleanSections) {
+      const secRef = doc(db, path, targetRef.id, 'sections', sec.id);
+      if (existingSecIds.has(sec.id)) {
+        batch.update(secRef, {
+          order: sec.order,
+          heading: sec.heading,
+          body: sec.body,
+          visualCue: sec.visualCue,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        batch.set(secRef, {
+          order: sec.order,
+          heading: sec.heading,
+          body: sec.body,
+          visualCue: sec.visualCue,
+          authorUid: adminUid,
+          updatedAt: serverTimestamp(),
+        });
+      }
+    }
+
+    await batch.commit();
+    return targetRef.id;
+  } catch (error) {
+    handleFirestoreError(error, draft.id ? OperationType.UPDATE : OperationType.CREATE, path);
+  }
+}
+
+export async function deleteStudioItem(id: string): Promise<void> {
+  try {
+    const batch = writeBatch(db);
+    const secSnap = await getDocs(
+      query(collection(db, 'studio_items', id, 'sections'), limit(LIMITS.studioSectionCount))
+    );
+    for (const secDoc of secSnap.docs) {
+      batch.delete(secDoc.ref);
+    }
+    batch.delete(doc(db, 'studio_items', id));
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `studio_items/${id}`);
+  }
+}
+
+

@@ -3,10 +3,18 @@ import type {
   BlogCategory,
   CalendarChannel,
   CalendarStatus,
+  ContentHubStatus,
   ContentStatus,
+  DeliverableCompletionStatus,
+  DeliverableType,
   JournalItem,
+  LinkedContentCollection,
   MediaAssetType,
   ResourceType,
+  StudioContentType,
+  StudioQcChecklist,
+  StudioSection,
+  StudioWorkflowStatus,
   SupportPublicationStatus,
   TopicDevelopmentStatus,
   TopicPriority,
@@ -88,6 +96,18 @@ export const LIMITS = {
   topicExercise: 1000,
   relatedTopicsCount: 10,
   relatedTopicItem: 120,
+  hubNotes: 1500,
+  deliverableNotes: 1500,
+  studioPlatform: 60,
+  studioSummary: 1000,
+  studioSectionCount: 30,
+  studioSectionId: 64,
+  studioSectionHeading: 200,
+  studioSectionBody: 8000,
+  studioVisualCue: 1000,
+  studioBodyText: 40000,
+  studioMetadataJson: 12000,
+  studioReviewerNote: 1000,
 } as const;
 
 export const VALID_BLOG_CATEGORIES: BlogCategory[] = [
@@ -354,6 +374,132 @@ export function validateTopicBankInput(input: {
   return null;
 }
 
+export const VALID_HUB_STATUSES: {
+  value: ContentHubStatus;
+  label: string;
+  badgeClass: string;
+}[] = [
+  { value: 'active', label: 'In production', badgeClass: 'bg-[#EEF3F7] text-[#35526B] border-[#B8CBDC]' },
+  { value: 'ready', label: 'Ready to launch', badgeClass: 'bg-[#EDF3EB] text-[#2F4A2B] border-[#B6C8B0]' },
+  { value: 'published', label: 'Published', badgeClass: 'bg-[#1F4020] text-white border-[#1F4020]' },
+  { value: 'archived', label: 'Archived', badgeClass: 'bg-[#EFEBE3] text-[#6B6256] border-[#D8D0C2]' },
+];
+
+export const VALID_DELIVERABLE_TYPES: {
+  value: DeliverableType;
+  label: string;
+  shortLabel: string;
+  linkedCollection: LinkedContentCollection;
+  supportsMultiple: boolean;
+}[] = [
+  { value: 'blog_article', label: 'Blog article', shortLabel: 'Blog', linkedCollection: 'articles', supportsMultiple: true },
+  { value: 'audio_episode', label: 'Audio episode', shortLabel: 'Audio', linkedCollection: 'audio_episodes', supportsMultiple: true },
+  { value: 'main_video', label: 'Main video', shortLabel: 'Main video', linkedCollection: 'videos', supportsMultiple: true },
+  { value: 'short_video', label: 'Short videos', shortLabel: 'Short video', linkedCollection: 'videos', supportsMultiple: true },
+  { value: 'facebook_post', label: 'Facebook posts', shortLabel: 'Facebook', linkedCollection: '', supportsMultiple: true },
+  { value: 'reflection_exercise', label: 'Reflection exercise', shortLabel: 'Exercise', linkedCollection: 'reflection_exercises', supportsMultiple: true },
+  { value: 'newsletter', label: 'Newsletter', shortLabel: 'Newsletter', linkedCollection: '', supportsMultiple: true },
+  { value: 'downloadable_resource', label: 'Downloadable resource', shortLabel: 'Resource', linkedCollection: 'resources', supportsMultiple: true },
+];
+
+export const VALID_DELIVERABLE_STATUSES: {
+  value: DeliverableCompletionStatus;
+  label: string;
+  dotClass: string;
+  badgeClass: string;
+}[] = [
+  { value: 'not_started', label: 'Not started', dotClass: 'bg-[#A69C8E]', badgeClass: 'bg-[#F3EFE8] text-[#554B43] border-[#D5C9B6]' },
+  { value: 'in_progress', label: 'In progress', dotClass: 'bg-[#5B7C99]', badgeClass: 'bg-[#EEF3F7] text-[#35526B] border-[#B8CBDC]' },
+  { value: 'in_review', label: 'In review', dotClass: 'bg-[#C59B42]', badgeClass: 'bg-[#FCF5E5] text-[#7D5D1E] border-[#DFC07A]' },
+  { value: 'ready', label: 'Ready', dotClass: 'bg-[#566B50]', badgeClass: 'bg-[#EDF3EB] text-[#2F4A2B] border-[#B6C8B0]' },
+  { value: 'completed', label: 'Completed', dotClass: 'bg-[#1F4020]', badgeClass: 'bg-[#1F4020] text-white border-[#1F4020]' },
+];
+
+export const VALID_LINKED_COLLECTIONS: LinkedContentCollection[] = [
+  '',
+  'articles',
+  'audio_episodes',
+  'videos',
+  'reflection_exercises',
+  'journals',
+  'resources',
+];
+
+export function validateContentHubInput(input: {
+  title: string;
+  pillar: BlogCategory;
+  audienceProblem: string;
+  centralMessage: string;
+  series: string;
+  targetPublishDate: string;
+  sourceTopicId: string;
+  status: ContentHubStatus;
+  notes: string;
+}): string | null {
+  if (input.title.trim().length < 2) {
+    return 'Please enter a main topic title (at least 2 characters).';
+  }
+  if (input.title.trim().length > LIMITS.title) {
+    return `Topic title must be ${LIMITS.title} characters or fewer.`;
+  }
+  if (!VALID_BLOG_CATEGORIES.includes(input.pillar)) {
+    return 'Please choose a valid content pillar.';
+  }
+  if (input.targetPublishDate.trim() && !isValidIsoDate(input.targetPublishDate)) {
+    return 'Target publication date must be YYYY-MM-DD or left blank.';
+  }
+  if (input.sourceTopicId.trim() && !PATTERNS.id.test(input.sourceTopicId.trim())) {
+    return 'Source topic link is invalid.';
+  }
+  if (input.notes.trim().length > LIMITS.hubNotes) {
+    return `Notes must be ${LIMITS.hubNotes} characters or fewer.`;
+  }
+  if (!VALID_HUB_STATUSES.some((s) => s.value === input.status)) {
+    return 'Please choose a valid status.';
+  }
+  return null;
+}
+
+export function validateHubDeliverableInput(input: {
+  title: string;
+  deliverableType: DeliverableType;
+  completionStatus: DeliverableCompletionStatus;
+  dueDate: string;
+  linkedCollection: LinkedContentCollection;
+  linkedRecordId: string;
+  externalUrl: string;
+  notes: string;
+}): string | null {
+  if (input.title.trim().length < 2) {
+    return 'Please enter a deliverable title (at least 2 characters).';
+  }
+  if (input.title.trim().length > LIMITS.title) {
+    return `Deliverable title must be ${LIMITS.title} characters or fewer.`;
+  }
+  if (!VALID_DELIVERABLE_TYPES.some((t) => t.value === input.deliverableType)) {
+    return 'Please choose a valid deliverable type.';
+  }
+  if (!VALID_DELIVERABLE_STATUSES.some((s) => s.value === input.completionStatus)) {
+    return 'Please choose a valid completion status.';
+  }
+  if (input.dueDate.trim() && !isValidIsoDate(input.dueDate)) {
+    return 'Due date must be YYYY-MM-DD or left blank.';
+  }
+  if (!VALID_LINKED_COLLECTIONS.includes(input.linkedCollection)) {
+    return 'Invalid linked content collection.';
+  }
+  if (input.linkedRecordId.trim() && !PATTERNS.id.test(input.linkedRecordId.trim())) {
+    return 'Invalid linked record ID.';
+  }
+  if (input.externalUrl.trim() && !PATTERNS.httpsUrl.test(input.externalUrl.trim())) {
+    return 'External URL must start with https:// or be left blank.';
+  }
+  if (input.notes.trim().length > LIMITS.deliverableNotes) {
+    return `Notes must be ${LIMITS.deliverableNotes} characters or fewer.`;
+  }
+  return null;
+}
+
 export function sanitizeCsvCell(value: string): string {
   const safe = value.replace(/"/g, '""');
   const needsPrefix = /^[=+\-@\t\r]/.test(safe);
@@ -504,3 +650,95 @@ export function validateSupportVerification(entry: {
   }
   return null;
 }
+
+export const VALID_STUDIO_CONTENT_TYPES: StudioContentType[] = [
+  'outline',
+  'article',
+  'audio_script',
+  'video_script',
+  'short_video_script',
+  'reflection_exercise',
+  'social_pack',
+  'newsletter',
+  'seo_metadata',
+];
+
+export const VALID_STUDIO_STATUSES: StudioWorkflowStatus[] = [
+  'planned',
+  'outline',
+  'draft',
+  'editing',
+  'under_review',
+  'approved',
+  'scheduled',
+  'published',
+  'archived',
+];
+
+export function validateStudioItemInput(input: {
+  hubId: string;
+  topicTitle: string;
+  title: string;
+  contentType: StudioContentType;
+  category: BlogCategory;
+  status: StudioWorkflowStatus;
+  sections: StudioSection[];
+  bodyText: string;
+  metadataJson: string;
+  scheduledDate: string;
+  publishedDate: string;
+  qcChecklist: StudioQcChecklist;
+  approvedByUid: string;
+  isCreate: boolean;
+}): string | null {
+  if (!PATTERNS.id.test(input.hubId.trim())) {
+    return 'Please link this item to a valid Central Topic before saving.';
+  }
+  if (input.topicTitle.trim().length < 2 || input.topicTitle.trim().length > LIMITS.title) {
+    return 'Topic title must be between 2 and 200 characters.';
+  }
+  if (input.title.trim().length < 2 || input.title.trim().length > LIMITS.title) {
+    return 'Item title must be between 2 and 200 characters.';
+  }
+  if (!VALID_STUDIO_CONTENT_TYPES.includes(input.contentType)) {
+    return 'Please select a valid content type.';
+  }
+  if (!VALID_BLOG_CATEGORIES.includes(input.category)) {
+    return 'Please select a valid content category.';
+  }
+  if (!VALID_STUDIO_STATUSES.includes(input.status)) {
+    return 'Please select a valid workflow status.';
+  }
+  if (
+    input.isCreate &&
+    !['planned', 'outline', 'draft', 'editing'].includes(input.status)
+  ) {
+    return 'New Content Studio items must start as Planned, Outline, Draft, or Editing.';
+  }
+  if (input.sections.length > LIMITS.studioSectionCount) {
+    return `Please keep sections to ${LIMITS.studioSectionCount} or fewer.`;
+  }
+  if (input.bodyText.length > LIMITS.studioBodyText) {
+    return `Body text exceeds the ${LIMITS.studioBodyText.toLocaleString()} character limit.`;
+  }
+  if (input.metadataJson.length > LIMITS.studioMetadataJson) {
+    return `Metadata exceeds the ${LIMITS.studioMetadataJson.toLocaleString()} character limit.`;
+  }
+  if (input.scheduledDate.trim() && !isValidIsoDate(input.scheduledDate)) {
+    return 'Scheduled date must be a valid YYYY-MM-DD date or left blank.';
+  }
+  if (input.publishedDate.trim() && !isValidIsoDate(input.publishedDate)) {
+    return 'Published date must be a valid YYYY-MM-DD date or left blank.';
+  }
+  if (['approved', 'scheduled', 'published'].includes(input.status)) {
+    const allChecked = Object.values(input.qcChecklist).every(Boolean);
+    if (!allChecked) {
+      return 'Complete all 9 Vivina Reflections quality-control checks before approving, scheduling, or publishing.';
+    }
+    if (!PATTERNS.id.test(input.approvedByUid.trim())) {
+      return 'An authorised administrator approval record is required for this status.';
+    }
+  }
+  return null;
+}
+

@@ -283,6 +283,148 @@ export interface TopicBankItem {
   developmentStatus: TopicDevelopmentStatus;
 }
 
+export type ContentHubStatus = 'active' | 'ready' | 'published' | 'archived';
+
+export type DeliverableType =
+  | 'blog_article'
+  | 'audio_episode'
+  | 'main_video'
+  | 'short_video'
+  | 'facebook_post'
+  | 'reflection_exercise'
+  | 'newsletter'
+  | 'downloadable_resource';
+
+export type DeliverableCompletionStatus =
+  | 'not_started'
+  | 'in_progress'
+  | 'in_review'
+  | 'ready'
+  | 'completed';
+
+export type LinkedContentCollection =
+  | ''
+  | 'articles'
+  | 'audio_episodes'
+  | 'videos'
+  | 'reflection_exercises'
+  | 'journals'
+  | 'resources';
+
+export interface ContentHub {
+  id: string;
+  title: string;
+  pillar: BlogCategory;
+  audienceProblem: string;
+  centralMessage: string;
+  series: string;
+  targetPublishDate: string; // YYYY-MM-DD or ''
+  sourceTopicId: string;
+  status: ContentHubStatus;
+  notes: string;
+}
+
+export interface HubDeliverable {
+  id: string;
+  hubId: string;
+  deliverableType: DeliverableType;
+  title: string;
+  completionStatus: DeliverableCompletionStatus;
+  dueDate: string; // YYYY-MM-DD or ''
+  linkedCollection: LinkedContentCollection;
+  linkedRecordId: string;
+  externalUrl: string;
+  notes: string;
+}
+
+export type StudioContentType =
+  | 'outline'
+  | 'article'
+  | 'audio_script'
+  | 'video_script'
+  | 'short_video_script'
+  | 'reflection_exercise'
+  | 'social_pack'
+  | 'newsletter'
+  | 'seo_metadata';
+
+export type StudioWorkflowStatus =
+  | 'planned'
+  | 'outline'
+  | 'draft'
+  | 'editing'
+  | 'under_review'
+  | 'approved'
+  | 'scheduled'
+  | 'published'
+  | 'archived';
+
+export interface StudioSection {
+  id: string;
+  heading: string;
+  body: string;
+  visualCue: string;
+}
+
+export interface StudioQcChecklist {
+  realHumanConcern: boolean;
+  sufficientlyDeveloped: boolean;
+  genuineUnderstanding: boolean;
+  noGenericCliches: boolean;
+  compassionateTone: boolean;
+  practicalValue: boolean;
+  vivinaVoice: boolean;
+  accurateClaims: boolean;
+  meaningfulNextStep: boolean;
+}
+
+export interface StudioMetadata {
+  seoTitle?: string;
+  metaDescription?: string;
+  slug?: string;
+  focusKeyword?: string;
+  relatedKeywords?: string[];
+  excerpt?: string;
+  tags?: string[];
+  youtubeTitle?: string;
+  youtubeDescription?: string;
+  youtubeTags?: string[];
+  thumbnailConcept?: string;
+  internalLinks?: string[];
+  suggestedDuration?: string;
+  alternativeTitles?: string[];
+  relatedArticles?: string[];
+  emotionalProgression?: string;
+  callToAction?: string;
+}
+
+export interface StudioItem {
+  id: string;
+  hubId: string;
+  topicTitle: string;
+  contentType: StudioContentType;
+  category: BlogCategory;
+  platform: string;
+  title: string;
+  summary: string;
+  sections: StudioSection[];
+  bodyText: string;
+  metadataJson: string;
+  sourceItemId: string;
+  sourceVersionAtCreation: number;
+  status: StudioWorkflowStatus;
+  scheduledDate: string; // YYYY-MM-DD or ''
+  publishedDate: string; // YYYY-MM-DD or ''
+  version: number;
+  qcChecklist: StudioQcChecklist;
+  reviewerNote: string;
+  approvedByUid: string;
+  approvedAtDate: string; // YYYY-MM-DD or ''
+  linkedCmsCollection: LinkedContentCollection;
+  linkedCmsRecordId: string;
+  aiGenerated: boolean;
+}
+
 export interface NavigateOptions {
   filter?: string;
   articleId?: string;
