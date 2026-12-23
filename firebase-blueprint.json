@@ -752,6 +752,131 @@
         "announcementText", "emergencyBannerHeading", "emergencyBannerNote", "seoDescription",
         "instagramUrl", "youtubeUrl", "podcastUrl", "updatedByUid", "updatedAt"
       ]
+    },
+    "CalendarItem": {
+      "title": "CalendarItem",
+      "description": "Private editorial planning record for daily, weekly, and monthly scheduling. Strictly administrator read/write only.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "pillar": {
+          "type": "string",
+          "enum": [
+            "Understanding Yourself",
+            "Healing and Recovery",
+            "Relationships",
+            "Life Decisions",
+            "Starting Again",
+            "Personal Growth",
+            "Emotional Wellbeing",
+            "Life's Difficult Truths"
+          ]
+        },
+        "publicationDate": {
+          "type": "string",
+          "maxLength": 40,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "deadlineDate": {
+          "type": "string",
+          "maxLength": 40,
+          "pattern": "^(|[0-9]{4}-[0-9]{2}-[0-9]{2})$"
+        },
+        "channels": {
+          "type": "array",
+          "description": "1 to 7 publication channels (Blog, Audio, Video, Journal, Newsletter, Exercise, Social)."
+        },
+        "series": { "type": "string", "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "status": {
+          "type": "string",
+          "enum": ["idea", "drafting", "in_review", "scheduled", "published", "archived"]
+        },
+        "authorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title",
+        "pillar",
+        "publicationDate",
+        "deadlineDate",
+        "channels",
+        "series",
+        "notes",
+        "status",
+        "authorUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TopicBankItem": {
+      "title": "TopicBankItem",
+      "description": "Private searchable topic bank entry for storing 90+ days of future editorial ideas. Strictly administrator read/write only.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "pillar": {
+          "type": "string",
+          "enum": [
+            "Understanding Yourself",
+            "Healing and Recovery",
+            "Relationships",
+            "Life Decisions",
+            "Starting Again",
+            "Personal Growth",
+            "Emotional Wellbeing",
+            "Life's Difficult Truths"
+          ]
+        },
+        "audienceProblem": { "type": "string", "maxLength": 600 },
+        "centralMessage": { "type": "string", "maxLength": 600 },
+        "articleAngle": { "type": "string", "maxLength": 800 },
+        "audioAngle": { "type": "string", "maxLength": 800 },
+        "videoAngle": { "type": "string", "maxLength": 800 },
+        "reflectionExercise": { "type": "string", "maxLength": 1000 },
+        "relatedTopics": {
+          "type": "array",
+          "description": "Up to 10 related topic tags or titles."
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["high", "medium", "low"]
+        },
+        "developmentStatus": {
+          "type": "string",
+          "enum": ["backlog", "researching", "outlined", "ready", "scheduled", "published", "archived"]
+        },
+        "authorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title",
+        "pillar",
+        "audienceProblem",
+        "centralMessage",
+        "articleAngle",
+        "audioAngle",
+        "videoAngle",
+        "reflectionExercise",
+        "relatedTopics",
+        "priority",
+        "developmentStatus",
+        "authorUid",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -802,6 +927,14 @@
     "/newsletter_subscribers/{subscriberId}": {
       "schema": { "$ref": "#/entities/NewsletterSubscriber" },
       "description": "Private newsletter subscriptions. Public create with strict validation only; admin read/update/delete."
+    },
+    "/editorial_calendar/{itemId}": {
+      "schema": { "$ref": "#/entities/CalendarItem" },
+      "description": "Private editorial content calendar for daily, weekly, and monthly planning. Strictly administrator read/write only."
+    },
+    "/topic_bank/{topicId}": {
+      "schema": { "$ref": "#/entities/TopicBankItem" },
+      "description": "Private searchable topic bank storing 90+ days of future editorial ideas. Strictly administrator read/write only."
     }
   }
 }

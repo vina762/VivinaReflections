@@ -17,6 +17,10 @@ import {
 import type {
   Article,
   AudioEpisode,
+  BlogCategory,
+  CalendarChannel,
+  CalendarItem,
+  CalendarStatus,
   ContentStatus,
   JournalItem,
   MediaAsset,
@@ -26,6 +30,9 @@ import type {
   SiteSettings,
   SupportEntry,
   SupportPublicationStatus,
+  TopicBankItem,
+  TopicDevelopmentStatus,
+  TopicPriority,
   VideoEntry,
 } from '../types';
 import {
@@ -43,6 +50,7 @@ import {
   sanitizeImageInput,
   sanitizeYouTubeInput,
   toSlug,
+  VALID_CALENDAR_CHANNELS,
 } from './validators';
 import { isPubliclyCurrentSupportEntry } from '../utils/supportVerification';
 
@@ -139,6 +147,14 @@ export interface AdminMemberRecord {
   role: 'owner' | 'admin';
   notes: string;
   addedByUid: string;
+}
+
+export interface StoredCalendarItem extends CalendarItem {
+  authorUid: string;
+}
+
+export interface StoredTopicBankItem extends TopicBankItem {
+  authorUid: string;
 }
 
 export const DEFAULT_SITE_SETTINGS: SiteSettings = {
@@ -603,6 +619,8 @@ export interface AdminDashboardCounts {
   support: number;
   enquiries: number;
   subscribers: number;
+  calendar: number;
+  topicBank: number;
   admins: number;
 }
 
@@ -641,6 +659,8 @@ export async function fetchAdminCounts(): Promise<AdminDashboardCounts> {
     support,
     enquiries,
     subscribers,
+    calendar,
+    topicBank,
     admins,
   ] = await Promise.all([
     getCountFromServer(collection(db, 'articles')),
@@ -653,6 +673,8 @@ export async function fetchAdminCounts(): Promise<AdminDashboardCounts> {
     getCountFromServer(collection(db, 'support_directory')),
     getCountFromServer(collection(db, 'enquiries')),
     getCountFromServer(collection(db, 'newsletter_subscribers')),
+    getCountFromServer(collection(db, 'editorial_calendar')),
+    getCountFromServer(collection(db, 'topic_bank')),
     getCountFromServer(collection(db, 'admins')),
   ]);
 
@@ -667,6 +689,8 @@ export async function fetchAdminCounts(): Promise<AdminDashboardCounts> {
     support: support.data().count,
     enquiries: enquiries.data().count,
     subscribers: subscribers.data().count,
+    calendar: calendar.data().count,
+    topicBank: topicBank.data().count,
     admins: admins.data().count,
   };
 }
@@ -1331,6 +1355,205 @@ export async function removeAdminMember(uid: string): Promise<void> {
     await deleteDoc(doc(db, 'admins', uid));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `admins/${uid}`);
+  }
+}
+
+function docToCalendarItem(id: string, data: Record<string, unknown>): StoredCalendarItem {
+  const rawChannels = Array.isArray(data.channels)
+    ? data.channels.filter(
+        (ch): ch is CalendarChannel =>
+          typeof ch === 'string' && VALID_CALENDAR_CHANNELS.includes(ch as CalendarChannel)
+      )
+    : [];
+  return {
+    id,
+    title: typeof data.title === 'string' ? data.title : '',
+    pillar: (typeof data.pillar === 'string' ? data.pillar : 'Understanding Yourself') as BlogCategory,
+    publicationDate: typeof data.publicationDate === 'string' ? data.publicationDate : '',
+    deadlineDate: typeof data.deadlineDate === 'string' ? data.deadlineDate : '',
+    channels: rawChannels.length > 0 ? rawChannels : ['Blog'],
+    series: typeof data.series === 'string' ? data.series : '',
+    notes: typeof data.notes === 'string' ? data.notes : '',
+    status: (typeof data.status === 'string' ? data.status : 'idea') as CalendarStatus,
+    authorUid: typeof data.authorUid === 'string' ? data.authorUid : '',
+  };
+}
+
+export async function listAdminCalendarItems(): Promise<StoredCalendarItem[]> {
+  try {
+    const snap = await getDocs(query(collection(db, 'editorial_calendar'), limit(300)));
+    return snap.docs
+      .map((d) => docToCalendarItem(d.id, d.data() as Record<string, unknown>))
+      .sort((a, b) => a.publicationDate.localeCompare(b.publicationDate));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'editorial_calendar');
+  }
+}
+
+export async function saveCalendarItem(
+  adminUid: string,
+  draft: Omit<StoredCalendarItem, 'id' | 'authorUid'> & { id?: string }
+): Promise<string> {
+  const path = 'editorial_calendar';
+  const cleanChannels = Array.from(
+    new Set(draft.channels.filter((ch) => VALID_CALENDAR_CHANNELS.includes(ch)))
+  ).slice(0, VALID_CALENDAR_CHANNELS.length);
+
+  const payload = {
+    title: clampString(draft.title, LIMITS.title),
+    pillar: draft.pillar,
+    publicationDate: clampString(draft.publicationDate, 40),
+    deadlineDate: clampString(draft.deadlineDate, 40),
+    channels: cleanChannels.length > 0 ? cleanChannels : (['Blog'] as CalendarChannel[]),
+    series: clampString(draft.series, LIMITS.calendarSeries),
+    notes: clampString(draft.notes, LIMITS.calendarNotes),
+    status: draft.status,
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    if (draft.id) {
+      await updateDoc(doc(db, path, draft.id), payload);
+      return draft.id;
+    }
+    const ref = await addDoc(collection(db, path), {
+      ...payload,
+      authorUid: adminUid,
+      createdAt: serverTimestamp(),
+    });
+    return ref.id;
+  } catch (error) {
+    handleFirestoreError(error, draft.id ? OperationType.UPDATE : OperationType.CREATE, path);
+  }
+}
+
+export async function updateCalendarItemStatus(
+  id: string,
+  status: CalendarStatus
+): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'editorial_calendar', id), {
+      status,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `editorial_calendar/${id}`);
+  }
+}
+
+export async function deleteCalendarItem(id: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'editorial_calendar', id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `editorial_calendar/${id}`);
+  }
+}
+
+function docToTopicBankItem(id: string, data: Record<string, unknown>): StoredTopicBankItem {
+  const related = Array.isArray(data.relatedTopics)
+    ? data.relatedTopics
+        .filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
+        .map((t) => clampString(t, LIMITS.relatedTopicItem))
+        .slice(0, LIMITS.relatedTopicsCount)
+    : [];
+  return {
+    id,
+    title: typeof data.title === 'string' ? data.title : '',
+    pillar: (typeof data.pillar === 'string' ? data.pillar : 'Understanding Yourself') as BlogCategory,
+    audienceProblem: typeof data.audienceProblem === 'string' ? data.audienceProblem : '',
+    centralMessage: typeof data.centralMessage === 'string' ? data.centralMessage : '',
+    articleAngle: typeof data.articleAngle === 'string' ? data.articleAngle : '',
+    audioAngle: typeof data.audioAngle === 'string' ? data.audioAngle : '',
+    videoAngle: typeof data.videoAngle === 'string' ? data.videoAngle : '',
+    reflectionExercise: typeof data.reflectionExercise === 'string' ? data.reflectionExercise : '',
+    relatedTopics: related,
+    priority: (typeof data.priority === 'string' ? data.priority : 'medium') as TopicPriority,
+    developmentStatus: (
+      typeof data.developmentStatus === 'string' ? data.developmentStatus : 'backlog'
+    ) as TopicDevelopmentStatus,
+    authorUid: typeof data.authorUid === 'string' ? data.authorUid : '',
+  };
+}
+
+export async function listAdminTopicBank(): Promise<StoredTopicBankItem[]> {
+  try {
+    // Supports storing well over 90 days (up to 300 entries in a single bounded query)
+    const snap = await getDocs(query(collection(db, 'topic_bank'), limit(300)));
+    const priorityRank: Record<TopicPriority, number> = { high: 0, medium: 1, low: 2 };
+    return snap.docs
+      .map((d) => docToTopicBankItem(d.id, d.data() as Record<string, unknown>))
+      .sort((a, b) => {
+        const pDiff = priorityRank[a.priority] - priorityRank[b.priority];
+        return pDiff !== 0 ? pDiff : a.title.localeCompare(b.title);
+      });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'topic_bank');
+  }
+}
+
+export async function saveTopicBankItem(
+  adminUid: string,
+  draft: Omit<StoredTopicBankItem, 'id' | 'authorUid'> & { id?: string }
+): Promise<string> {
+  const path = 'topic_bank';
+  const cleanRelated = Array.from(
+    new Set(
+      draft.relatedTopics
+        .map((t) => clampString(t, LIMITS.relatedTopicItem))
+        .filter((t) => t.length > 0)
+    )
+  ).slice(0, LIMITS.relatedTopicsCount);
+
+  const payload = {
+    title: clampString(draft.title, LIMITS.title),
+    pillar: draft.pillar,
+    audienceProblem: clampString(draft.audienceProblem, LIMITS.topicProblem),
+    centralMessage: clampString(draft.centralMessage, LIMITS.topicCentralMessage),
+    articleAngle: clampString(draft.articleAngle, LIMITS.topicAngle),
+    audioAngle: clampString(draft.audioAngle, LIMITS.topicAngle),
+    videoAngle: clampString(draft.videoAngle, LIMITS.topicAngle),
+    reflectionExercise: clampString(draft.reflectionExercise, LIMITS.topicExercise),
+    relatedTopics: cleanRelated,
+    priority: draft.priority,
+    developmentStatus: draft.developmentStatus,
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    if (draft.id) {
+      await updateDoc(doc(db, path, draft.id), payload);
+      return draft.id;
+    }
+    const ref = await addDoc(collection(db, path), {
+      ...payload,
+      authorUid: adminUid,
+      createdAt: serverTimestamp(),
+    });
+    return ref.id;
+  } catch (error) {
+    handleFirestoreError(error, draft.id ? OperationType.UPDATE : OperationType.CREATE, path);
+  }
+}
+
+export async function updateTopicBankStatus(
+  id: string,
+  developmentStatus: TopicDevelopmentStatus
+): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'topic_bank', id), {
+      developmentStatus,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `topic_bank/${id}`);
+  }
+}
+
+export async function deleteTopicBankItem(id: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'topic_bank', id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `topic_bank/${id}`);
   }
 }
 

@@ -151,6 +151,48 @@ service cloud.firestore {
       return val in ['draft', 'in_review', 'published', 'archived'];
     }
 
+    function isValidCalendarStatus(val) {
+      return val in ['idea', 'drafting', 'in_review', 'scheduled', 'published', 'archived'];
+    }
+
+    function isValidCalendarChannels(val) {
+      return val is list
+        && val.size() >= 1
+        && val.size() <= 7
+        && val[0] is string
+        && val.hasOnly([
+          'Blog',
+          'Audio',
+          'Video',
+          'Journal',
+          'Newsletter',
+          'Exercise',
+          'Social'
+        ]);
+    }
+
+    function isValidTopicPriority(val) {
+      return val in ['high', 'medium', 'low'];
+    }
+
+    function isValidTopicDevelopmentStatus(val) {
+      return val in [
+        'backlog',
+        'researching',
+        'outlined',
+        'ready',
+        'scheduled',
+        'published',
+        'archived'
+      ];
+    }
+
+    function isValidRelatedTopics(val) {
+      return val is list
+        && val.size() <= 10
+        && (val.size() == 0 || (val[0] is string && val[0].size() <= 120));
+    }
+
     function hasValidReviewFields(data) {
       return (!('reviewNotes' in data) || (data.reviewNotes is string && data.reviewNotes.size() <= 1000))
         && (!('reviewedByUid' in data) || data.reviewedByUid == '' || isValidId(data.reviewedByUid));
@@ -399,6 +441,38 @@ service cloud.firestore {
         && data.consent is bool
         && data.source is string && data.source.size() <= 60
         && data.status in ['subscribed', 'unsubscribed']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCalendarItem(data) {
+      return data.title is string && data.title.size() >= 2 && data.title.size() <= 200
+        && isValidBlogCategory(data.pillar)
+        && data.publicationDate is string
+          && data.publicationDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && isOptionalIsoDate(data.deadlineDate)
+        && isValidCalendarChannels(data.channels)
+        && data.series is string && data.series.size() <= 120
+        && data.notes is string && data.notes.size() <= 2000
+        && isValidCalendarStatus(data.status)
+        && isValidId(data.authorUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTopicBankItem(data) {
+      return data.title is string && data.title.size() >= 2 && data.title.size() <= 200
+        && isValidBlogCategory(data.pillar)
+        && data.audienceProblem is string && data.audienceProblem.size() <= 600
+        && data.centralMessage is string && data.centralMessage.size() <= 600
+        && data.articleAngle is string && data.articleAngle.size() <= 800
+        && data.audioAngle is string && data.audioAngle.size() <= 800
+        && data.videoAngle is string && data.videoAngle.size() <= 800
+        && data.reflectionExercise is string && data.reflectionExercise.size() <= 1000
+        && isValidRelatedTopics(data.relatedTopics)
+        && isValidTopicPriority(data.priority)
+        && isValidTopicDevelopmentStatus(data.developmentStatus)
+        && isValidId(data.authorUid)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -871,6 +945,83 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'status', 'updatedAt']);
 
       allow delete: if isValidId(subscriberId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // /editorial_calendar/{itemId} — Strictly private administrator planning
+    // -------------------------------------------------------------------------
+    match /editorial_calendar/{itemId} {
+      allow get: if isValidId(itemId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidId(itemId)
+        && isAdmin()
+        && isValidCalendarItem(incoming())
+        && incoming().keys().hasAll([
+          'title', 'pillar', 'publicationDate', 'deadlineDate', 'channels',
+          'series', 'notes', 'status', 'authorUid', 'createdAt', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'title', 'pillar', 'publicationDate', 'deadlineDate', 'channels',
+          'series', 'notes', 'status', 'authorUid', 'createdAt', 'updatedAt'
+        ])
+        && incoming().authorUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(itemId)
+        && isAdmin()
+        && isValidCalendarItem(incoming())
+        && incoming().authorUid == existing().authorUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'pillar', 'publicationDate', 'deadlineDate', 'channels',
+          'series', 'notes', 'status', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(itemId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // /topic_bank/{topicId} — Strictly private administrator topic bank
+    // -------------------------------------------------------------------------
+    match /topic_bank/{topicId} {
+      allow get: if isValidId(topicId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidId(topicId)
+        && isAdmin()
+        && isValidTopicBankItem(incoming())
+        && incoming().keys().hasAll([
+          'title', 'pillar', 'audienceProblem', 'centralMessage',
+          'articleAngle', 'audioAngle', 'videoAngle', 'reflectionExercise',
+          'relatedTopics', 'priority', 'developmentStatus',
+          'authorUid', 'createdAt', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'title', 'pillar', 'audienceProblem', 'centralMessage',
+          'articleAngle', 'audioAngle', 'videoAngle', 'reflectionExercise',
+          'relatedTopics', 'priority', 'developmentStatus',
+          'authorUid', 'createdAt', 'updatedAt'
+        ])
+        && incoming().authorUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(topicId)
+        && isAdmin()
+        && isValidTopicBankItem(incoming())
+        && incoming().authorUid == existing().authorUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'pillar', 'audienceProblem', 'centralMessage',
+          'articleAngle', 'audioAngle', 'videoAngle', 'reflectionExercise',
+          'relatedTopics', 'priority', 'developmentStatus', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(topicId) && isAdmin();
     }
   }
 }

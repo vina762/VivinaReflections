@@ -24,6 +24,7 @@ import {
   fetchSiteSettings,
   listAdminArticles,
   listAdminAudio,
+  listAdminCalendarItems,
   listAdminEnquiries,
   listAdminExercises,
   listAdminJournals,
@@ -32,6 +33,7 @@ import {
   listAdmins,
   listAdminSubscribers,
   listAdminSupport,
+  listAdminTopicBank,
   listAdminVideos,
   removeAdminMember,
   seedSampleEditorialContent,
@@ -44,11 +46,13 @@ import {
   type NewsletterRecord,
   type StoredArticle,
   type StoredAudioEpisode,
+  type StoredCalendarItem,
   type StoredJournal,
   type StoredMediaAsset,
   type StoredReflectionExercise,
   type StoredResourceItem,
   type StoredSupportEntry,
+  type StoredTopicBankItem,
   type StoredVideoEntry,
 } from '../firebase/contentService';
 import {
@@ -65,6 +69,8 @@ import {
   ReviewQueuePanel,
   WebsiteSettingsManager,
 } from '../components/admin/NewSectionManagers';
+import { ContentCalendarManager } from '../components/admin/ContentCalendarManager';
+import { TopicBankManager } from '../components/admin/TopicBankManager';
 import { PATTERNS, sanitizeCsvCell } from '../firebase/validators';
 import { getSupportEffectiveStatus, needsAdminAttention } from '../utils/supportVerification';
 
@@ -75,6 +81,8 @@ interface AdminDashboardPageProps {
 
 type AdminTab =
   | 'overview'
+  | 'calendar'
+  | 'topics'
   | 'review'
   | 'articles'
   | 'audio'
@@ -121,6 +129,8 @@ export function AdminDashboardPage({
   const [siteSettings, setSiteSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
   const [enquiries, setEnquiries] = useState<ContactEnquiryRecord[]>([]);
   const [subscribers, setSubscribers] = useState<NewsletterRecord[]>([]);
+  const [calendarItems, setCalendarItems] = useState<StoredCalendarItem[]>([]);
+  const [topicBankItems, setTopicBankItems] = useState<StoredTopicBankItem[]>([]);
   const [admins, setAdmins] = useState<AdminMemberRecord[]>([]);
   const [seeding, setSeeding] = useState(false);
 
@@ -163,7 +173,7 @@ export function AdminDashboardPage({
     if (!authReady || !user || !isAdmin) return;
     setLoading(true);
     try {
-      const [c, a, au, v, j, ex, r, s, m, cfg, e, sub, ad] = await Promise.all([
+      const [c, a, au, v, j, ex, r, s, m, cfg, e, sub, cal, tb, ad] = await Promise.all([
         fetchAdminCounts(),
         listAdminArticles(),
         listAdminAudio(),
@@ -176,6 +186,8 @@ export function AdminDashboardPage({
         fetchSiteSettings(),
         listAdminEnquiries(),
         listAdminSubscribers(),
+        listAdminCalendarItems(),
+        listAdminTopicBank(),
         listAdmins(),
       ]);
       setCounts(c);
@@ -190,6 +202,8 @@ export function AdminDashboardPage({
       setSiteSettings(cfg);
       setEnquiries(e);
       setSubscribers(sub);
+      setCalendarItems(cal);
+      setTopicBankItems(tb);
       setAdmins(ad);
       if (syncPublic) {
         await onPublicContentChanged();
@@ -387,6 +401,8 @@ export function AdminDashboardPage({
 
   const tabs: { id: AdminTab; label: string; badge?: number }[] = [
     { id: 'overview', label: 'Overview' },
+    { id: 'calendar', label: `Calendar (${counts?.calendar ?? 0})` },
+    { id: 'topics', label: `Topic Bank (${counts?.topicBank ?? 0})` },
     {
       id: 'review',
       label: 'Review Queue',
@@ -582,6 +598,8 @@ export function AdminDashboardPage({
                 { label: 'Media assets', value: counts?.media ?? 0, target: 'media' as AdminTab },
                 { label: 'Enquiries', value: counts?.enquiries ?? 0, target: 'enquiries' as AdminTab },
                 { label: 'Subscribers', value: counts?.subscribers ?? 0, target: 'newsletter' as AdminTab },
+                { label: 'Calendar', value: counts?.calendar ?? 0, target: 'calendar' as AdminTab },
+                { label: 'Topic Bank', value: counts?.topicBank ?? 0, target: 'topics' as AdminTab },
                 { label: 'In review', value: totalReviewBadge, target: 'review' as AdminTab },
                 { label: 'Admins', value: counts?.admins ?? 0, target: 'admins' as AdminTab },
               ].map((stat) => (
@@ -619,6 +637,24 @@ export function AdminDashboardPage({
               </button>
             </div>
           </div>
+        )}
+
+        {tab === 'calendar' && (
+          <ContentCalendarManager
+            adminUid={user.uid}
+            items={calendarItems}
+            onChanged={() => refreshData(false)}
+            onFeedback={showFeedback}
+          />
+        )}
+
+        {tab === 'topics' && (
+          <TopicBankManager
+            adminUid={user.uid}
+            items={topicBankItems}
+            onChanged={() => refreshData(false)}
+            onFeedback={showFeedback}
+          />
         )}
 
         {tab === 'review' && (

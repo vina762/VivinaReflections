@@ -1,11 +1,15 @@
 import type {
   AudioSeries,
   BlogCategory,
+  CalendarChannel,
+  CalendarStatus,
   ContentStatus,
   JournalItem,
   MediaAssetType,
   ResourceType,
   SupportPublicationStatus,
+  TopicDevelopmentStatus,
+  TopicPriority,
   VideoSeries,
 } from '../types';
 import { getTodayIsoDate, isValidIsoDate } from '../utils/supportVerification';
@@ -76,6 +80,14 @@ export const LIMITS = {
   emergencyBannerHeading: 120,
   emergencyBannerNote: 600,
   seoDescription: 320,
+  calendarSeries: 120,
+  calendarNotes: 2000,
+  topicProblem: 600,
+  topicCentralMessage: 600,
+  topicAngle: 800,
+  topicExercise: 1000,
+  relatedTopicsCount: 10,
+  relatedTopicItem: 120,
 } as const;
 
 export const VALID_BLOG_CATEGORIES: BlogCategory[] = [
@@ -149,6 +161,198 @@ export const VALID_MEDIA_TYPES: { value: MediaAssetType; label: string }[] = [
   { value: 'audio', label: 'Audio' },
   { value: 'document', label: 'Document' },
 ];
+
+export const VALID_CALENDAR_CHANNELS: CalendarChannel[] = [
+  'Blog',
+  'Audio',
+  'Video',
+  'Journal',
+  'Newsletter',
+  'Exercise',
+  'Social',
+];
+
+export const VALID_CALENDAR_STATUSES: {
+  value: CalendarStatus;
+  label: string;
+  dotClass: string;
+  badgeClass: string;
+  borderClass: string;
+}[] = [
+  {
+    value: 'idea',
+    label: 'Idea',
+    dotClass: 'bg-[#8E8272]',
+    badgeClass: 'bg-[#F3EFE8] text-[#554B43] border-[#D5C9B6]',
+    borderClass: 'border-l-[#8E8272]',
+  },
+  {
+    value: 'drafting',
+    label: 'Drafting',
+    dotClass: 'bg-[#5B7C99]',
+    badgeClass: 'bg-[#EEF3F7] text-[#35526B] border-[#B8CBDC]',
+    borderClass: 'border-l-[#5B7C99]',
+  },
+  {
+    value: 'in_review',
+    label: 'In review',
+    dotClass: 'bg-[#C59B42]',
+    badgeClass: 'bg-[#FCF5E5] text-[#7D5D1E] border-[#DFC07A]',
+    borderClass: 'border-l-[#C59B42]',
+  },
+  {
+    value: 'scheduled',
+    label: 'Scheduled',
+    dotClass: 'bg-[#566B50]',
+    badgeClass: 'bg-[#EDF3EB] text-[#2F4A2B] border-[#B6C8B0]',
+    borderClass: 'border-l-[#566B50]',
+  },
+  {
+    value: 'published',
+    label: 'Published',
+    dotClass: 'bg-[#1F4020]',
+    badgeClass: 'bg-[#1F4020] text-white border-[#1F4020]',
+    borderClass: 'border-l-[#1F4020]',
+  },
+  {
+    value: 'archived',
+    label: 'Archived',
+    dotClass: 'bg-[#A69C8E]',
+    badgeClass: 'bg-[#EFEBE3] text-[#6B6256] border-[#D8D0C2]',
+    borderClass: 'border-l-[#A69C8E]',
+  },
+];
+
+export const CALENDAR_SERIES_SUGGESTIONS: string[] = [
+  'Standalone',
+  'Editorial Essay',
+  'A Letter from Vivina',
+  'Seven Days of Reflection',
+  ...VALID_AUDIO_SERIES,
+  ...VALID_VIDEO_SERIES.filter(
+    (s) => !VALID_AUDIO_SERIES.includes(s as AudioSeries)
+  ),
+];
+
+export function validateCalendarItemInput(input: {
+  title: string;
+  pillar: BlogCategory;
+  publicationDate: string;
+  deadlineDate: string;
+  channels: CalendarChannel[];
+  series: string;
+  notes: string;
+  status: CalendarStatus;
+}): string | null {
+  if (input.title.trim().length < 2) {
+    return 'Please enter a content topic (at least 2 characters).';
+  }
+  if (input.title.trim().length > LIMITS.title) {
+    return `Content topic must be ${LIMITS.title} characters or fewer.`;
+  }
+  if (!VALID_BLOG_CATEGORIES.includes(input.pillar)) {
+    return 'Please choose a valid content pillar.';
+  }
+  if (!isValidIsoDate(input.publicationDate)) {
+    return 'Please select a valid publication date (YYYY-MM-DD).';
+  }
+  if (input.deadlineDate.trim() && !isValidIsoDate(input.deadlineDate)) {
+    return 'Deadline date must be a valid YYYY-MM-DD date or left blank.';
+  }
+  if (
+    input.channels.length < 1 ||
+    input.channels.length > VALID_CALENDAR_CHANNELS.length ||
+    !input.channels.every((ch) => VALID_CALENDAR_CHANNELS.includes(ch))
+  ) {
+    return 'Please select at least one publication channel.';
+  }
+  if (input.series.trim().length > LIMITS.calendarSeries) {
+    return `Series label must be ${LIMITS.calendarSeries} characters or fewer.`;
+  }
+  if (input.notes.trim().length > LIMITS.calendarNotes) {
+    return `Notes must be ${LIMITS.calendarNotes} characters or fewer.`;
+  }
+  if (!VALID_CALENDAR_STATUSES.some((s) => s.value === input.status)) {
+    return 'Please choose a valid publication status.';
+  }
+  return null;
+}
+
+export const VALID_TOPIC_PRIORITIES: {
+  value: TopicPriority;
+  label: string;
+  badgeClass: string;
+}[] = [
+  { value: 'high', label: 'High', badgeClass: 'bg-[#FDF2F0] text-[#8B3A2B] border-[#8B3A2B]/35' },
+  { value: 'medium', label: 'Medium', badgeClass: 'bg-[#FCF5E5] text-[#7D5D1E] border-[#DFC07A]' },
+  { value: 'low', label: 'Low', badgeClass: 'bg-[#F3EFE8] text-[#554B43] border-[#D5C9B6]' },
+];
+
+export const VALID_TOPIC_STATUSES: {
+  value: TopicDevelopmentStatus;
+  label: string;
+  badgeClass: string;
+}[] = [
+  { value: 'backlog', label: 'Backlog', badgeClass: 'bg-[#F3EFE8] text-[#554B43] border-[#D5C9B6]' },
+  { value: 'researching', label: 'Researching', badgeClass: 'bg-[#EEF3F7] text-[#35526B] border-[#B8CBDC]' },
+  { value: 'outlined', label: 'Outlined', badgeClass: 'bg-[#F5F1FA] text-[#553C7B] border-[#CFC0E4]' },
+  { value: 'ready', label: 'Ready', badgeClass: 'bg-[#EDF3EB] text-[#2F4A2B] border-[#B6C8B0]' },
+  { value: 'scheduled', label: 'Scheduled', badgeClass: 'bg-[#FCF5E5] text-[#7D5D1E] border-[#DFC07A]' },
+  { value: 'published', label: 'Published', badgeClass: 'bg-[#1F4020] text-white border-[#1F4020]' },
+  { value: 'archived', label: 'Archived', badgeClass: 'bg-[#EFEBE3] text-[#6B6256] border-[#D8D0C2]' },
+];
+
+export function validateTopicBankInput(input: {
+  title: string;
+  pillar: BlogCategory;
+  audienceProblem: string;
+  centralMessage: string;
+  articleAngle: string;
+  audioAngle: string;
+  videoAngle: string;
+  reflectionExercise: string;
+  relatedTopics: string[];
+  priority: TopicPriority;
+  developmentStatus: TopicDevelopmentStatus;
+}): string | null {
+  if (input.title.trim().length < 2) {
+    return 'Please enter a topic title (at least 2 characters).';
+  }
+  if (input.title.trim().length > LIMITS.title) {
+    return `Topic title must be ${LIMITS.title} characters or fewer.`;
+  }
+  if (!VALID_BLOG_CATEGORIES.includes(input.pillar)) {
+    return 'Please choose a valid content pillar.';
+  }
+  if (input.audienceProblem.trim().length > LIMITS.topicProblem) {
+    return `Audience problem must be ${LIMITS.topicProblem} characters or fewer.`;
+  }
+  if (input.centralMessage.trim().length > LIMITS.topicCentralMessage) {
+    return `Central message must be ${LIMITS.topicCentralMessage} characters or fewer.`;
+  }
+  if (input.articleAngle.trim().length > LIMITS.topicAngle) {
+    return `Suggested article angle must be ${LIMITS.topicAngle} characters or fewer.`;
+  }
+  if (input.audioAngle.trim().length > LIMITS.topicAngle) {
+    return `Suggested audio angle must be ${LIMITS.topicAngle} characters or fewer.`;
+  }
+  if (input.videoAngle.trim().length > LIMITS.topicAngle) {
+    return `Suggested video angle must be ${LIMITS.topicAngle} characters or fewer.`;
+  }
+  if (input.reflectionExercise.trim().length > LIMITS.topicExercise) {
+    return `Suggested reflection exercise must be ${LIMITS.topicExercise} characters or fewer.`;
+  }
+  if (input.relatedTopics.length > LIMITS.relatedTopicsCount) {
+    return `Please keep related topics to ${LIMITS.relatedTopicsCount} or fewer.`;
+  }
+  if (!VALID_TOPIC_PRIORITIES.some((p) => p.value === input.priority)) {
+    return 'Please choose a valid priority level.';
+  }
+  if (!VALID_TOPIC_STATUSES.some((s) => s.value === input.developmentStatus)) {
+    return 'Please choose a valid development status.';
+  }
+  return null;
+}
 
 export function sanitizeCsvCell(value: string): string {
   const safe = value.replace(/"/g, '""');

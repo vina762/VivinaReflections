@@ -228,6 +228,61 @@ export interface SupportEntry {
   notes: string;
 }
 
+export type CalendarChannel =
+  | 'Blog'
+  | 'Audio'
+  | 'Video'
+  | 'Journal'
+  | 'Newsletter'
+  | 'Exercise'
+  | 'Social';
+
+export type CalendarStatus =
+  | 'idea'
+  | 'drafting'
+  | 'in_review'
+  | 'scheduled'
+  | 'published'
+  | 'archived';
+
+export interface CalendarItem {
+  id: string;
+  title: string;
+  pillar: BlogCategory;
+  publicationDate: string; // YYYY-MM-DD
+  deadlineDate: string; // YYYY-MM-DD or ''
+  channels: CalendarChannel[];
+  series: string;
+  notes: string;
+  status: CalendarStatus;
+}
+
+export type TopicPriority = 'high' | 'medium' | 'low';
+
+export type TopicDevelopmentStatus =
+  | 'backlog'
+  | 'researching'
+  | 'outlined'
+  | 'ready'
+  | 'scheduled'
+  | 'published'
+  | 'archived';
+
+export interface TopicBankItem {
+  id: string;
+  title: string;
+  pillar: BlogCategory;
+  audienceProblem: string;
+  centralMessage: string;
+  articleAngle: string;
+  audioAngle: string;
+  videoAngle: string;
+  reflectionExercise: string;
+  relatedTopics: string[];
+  priority: TopicPriority;
+  developmentStatus: TopicDevelopmentStatus;
+}
+
 export interface NavigateOptions {
   filter?: string;
   articleId?: string;
